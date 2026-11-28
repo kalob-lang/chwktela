@@ -113,7 +113,8 @@ export class TypingEngine {
         return this.state.punctuationLayer;
     }
 
-    processFrame(gamepad) {
+    processFrame(gamepad, options = {}) {
+        const { allowEditingButtons = true } = options;
         this.state.action = null; // Reset action flag
         const input = this.mapper.map(gamepad);
         if (!input) return null;
@@ -136,7 +137,7 @@ export class TypingEngine {
         }
 
         this.handleStickInput(input, this.state.lastInput);
-        this.handleButtons(input, this.state.lastInput);
+        this.handleButtons(input, this.state.lastInput, { allowEditingButtons });
 
         this.state.lastInput = input;
         return this.state;
@@ -241,42 +242,44 @@ export class TypingEngine {
         }
     }
 
-    handleButtons(current, last) {
+    handleButtons(current, last, { allowEditingButtons = true } = {}) {
         if (!last) return;
 
         const pressed = (btn) => current.buttons[btn] && !last.buttons[btn];
         const holdingModifier = current.buttons.north; // Y Button (North)
 
-        if (pressed('south')) { // A Button: Space
-            this.typeCharacter(' ');
-        }
-        if (pressed('east')) { // B Button: Enter
-            this.typeCharacter('\n');
-        }
-
-        // --- EDITING KEYS ---
-
-        // LB (Left Shoulder): Backspace / Ctrl+Backspace
-        if (pressed('lb')) {
-            if (holdingModifier) {
-                this.state.action = 'DELETE_WORD_LEFT';
-            } else {
-                this.deleteCharacter();
+        if (allowEditingButtons) {
+            if (pressed('south')) { // A Button: Space
+                this.typeCharacter(' ');
             }
-        }
+            if (pressed('east')) { // B Button: Enter
+                this.typeCharacter('\n');
+            }
 
-        // X (West): Delete (Forward)
-        if (pressed('west')) {
-            this.state.action = 'DELETE_FORWARD';
-        }
+            // --- EDITING KEYS ---
 
-        // RB (Right Shoulder): Tab
-        if (pressed('rb')) {
-            if (holdingModifier) {
-                // Stub: Y + RB
-                // Handled in main.js
-            } else {
-                this.typeCharacter('\t');
+            // LB (Left Shoulder): Backspace / Ctrl+Backspace
+            if (pressed('lb')) {
+                if (holdingModifier) {
+                    this.state.action = 'DELETE_WORD_LEFT';
+                } else {
+                    this.deleteCharacter();
+                }
+            }
+
+            // X (West): Delete (Forward)
+            if (pressed('west')) {
+                this.state.action = 'DELETE_FORWARD';
+            }
+
+            // RB (Right Shoulder): Tab
+            if (pressed('rb')) {
+                if (holdingModifier) {
+                    // Stub: Y + RB
+                    // Handled in main.js
+                } else {
+                    this.typeCharacter('\t');
+                }
             }
         }
 

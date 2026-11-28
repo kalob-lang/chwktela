@@ -11,7 +11,7 @@ export class FocusManager {
 
         // Only track previous mode if it's a "Major" mode
         // Don't track menus as history points
-        const transientModes = ['BOOK_MENU', 'SETTINGS_MENU', 'GAMEPAD_MENU', 'SPELLCHECK_MENU', 'DIALOG_CONFIRM', 'WORD_LIST_EDIT'];
+        const transientModes = ['BOOK_MENU', 'SETTINGS_MENU', 'GAMEPAD_MENU', 'SPELLCHECK_MENU', 'SEARCH_MENU', 'DIALOG_CONFIRM', 'WORD_LIST_EDIT'];
         if (!transientModes.includes(this.mode)) {
             this.previousMode = this.mode;
         }
@@ -62,6 +62,12 @@ export class FocusManager {
         // If in Checking Mode, show spellcheck icon
         if (this.mode === 'CHECKING') {
             modeIcon.innerHTML = '<i class="fa-solid fa-spell-check"></i>';
+            return;
+        }
+
+        // If in Finding Mode, show magnifying glass icon
+        if (this.mode === 'FINDING') {
+            modeIcon.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i>';
             return;
         }
 

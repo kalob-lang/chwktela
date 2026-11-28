@@ -26,6 +26,8 @@ import { SpellChecker } from './spell/SpellChecker.js';
 import { SpellcheckMenu } from './ui/SpellcheckMenu.js';
 import { WordListEditMode } from './modes/WordListEditMode.js';
 import { CheckingMode } from './modes/CheckingMode.js';
+import { SearchMenu } from './ui/SearchMenu.js';
+import { FindingMode } from './modes/FindingMode.js';
 
 document.querySelector('#app').innerHTML = `
   <div class="container">
@@ -56,6 +58,7 @@ document.querySelector('#app').innerHTML = `
 
     <div class="editor-container">
         <div id="checking-gutter" class="checking-gutter" style="display: none;"></div>
+        <div id="finding-gutter" class="finding-gutter checking-gutter" style="display: none;"></div>
         <div id="editor-view" class="custom-editor" tabindex="0"></div>
         <div id="checking-corrections-dropdown" class="checking-corrections-dropdown" style="display: none;"></div>
     </div>
@@ -63,6 +66,7 @@ document.querySelector('#app').innerHTML = `
     <div class="bottom-bar" id="bottom-bar">
         <div id="mode-indicator"><i class="fa-solid fa-border-none"></i></div>
         <div id="case-indicator"><i class="fa-regular fa-circle"></i></div>
+        <div id="search-mode-btn" class="settings-trigger search-mode-indicator" title="Search Menu"><i class="fa-solid fa-magnifying-glass"></i></div>
         <div id="check-mode-btn" class="settings-trigger check-mode-indicator" title="Spellcheck Menu" style="display: none;"><i class="fa-solid fa-circle-check"></i></div>
         <div class="header-actions">
             <div id="export-logs-btn" class="settings-trigger" title="Export Debug Logs"><i class="fa-solid fa-file-export"></i></div>
@@ -179,8 +183,21 @@ const overviewMode = new OverviewMode({
   focusManager
 });
 const spellcheckMenu = new SpellcheckMenu();
+const searchMenu = new SearchMenu();
 
 function updateCheckIndicator() {
+  const searchBtn = document.getElementById('search-mode-btn');
+  if (searchBtn) {
+    searchBtn.addEventListener('click', () => {
+      if (!searchMenu.isOpen) {
+        const gp = gamepadManager.getActiveGamepad();
+        const currentInput = (gp && typingEngine.mapper) ? typingEngine.mapper.map(gp) : null;
+        searchMenu.open(currentInput);
+        focusManager.setMode('SEARCH_MENU');
+      }
+    });
+  }
+
   const checkBtn = document.getElementById('check-mode-btn');
   if (!checkBtn) return;
 
@@ -226,6 +243,18 @@ bookMenu.onClose = () => {
 };
 spellcheckMenu.onClose = () => {
   if (focusManager.mode === 'SPELLCHECK_MENU') {
+    focusManager.setMode('GUTTER');
+    try {
+      const gp = gamepadManager.getActiveGamepad();
+      if (gp && typingEngine.mapper) {
+        const mapped = typingEngine.mapper.map(gp);
+        gutterMode.syncInputState(mapped);
+      }
+    } catch (e) { console.warn("Failed to sync gutter input", e); }
+  }
+};
+searchMenu.onClose = () => {
+  if (focusManager.mode === 'SEARCH_MENU') {
     focusManager.setMode('GUTTER');
     try {
       const gp = gamepadManager.getActiveGamepad();
@@ -327,6 +356,34 @@ spellcheckMenu.onAction = (action) => {
   }
 };
 
+const findingMode = new FindingMode({
+  typingEngine,
+  bookManager,
+  focusManager,
+  gridOverview,
+  overviewMode,
+  gamepadManager,
+  renderer: editorRenderer,
+  visualSelectMode,
+  showNotification: (msg) => showNotification(msg),
+  onIndicatorsUpdate: () => updateCheckIndicator(),
+  onReturnToSearchMenu: (frameInput) => {
+    focusManager.setMode('SEARCH_MENU');
+    searchMenu.open(frameInput);
+  }
+});
+
+searchMenu.onAction = (action) => {
+  const gp = gamepadManager.getActiveGamepad();
+  const currentInput = (gp && typingEngine.mapper) ? typingEngine.mapper.map(gp) : null;
+
+  if (action === 'search_part') {
+    findingMode.enter('part', currentInput);
+  } else if (action === 'search_book') {
+    findingMode.enter('book', currentInput);
+  }
+};
+
 const inputRouter = new InputRouter({
   focusManager,
   gutterMode,
@@ -335,11 +392,13 @@ const inputRouter = new InputRouter({
   visualSelectMode,
   renamingMode,
   checkingMode,
+  findingMode,
   wordListEditMode,
   settingsManager,
   gamepadMenu,
   bookMenu,
   spellcheckMenu,
+  searchMenu,
   helpManager,
   gridOverview,
   gamepadManager,
@@ -366,13 +425,16 @@ focusManager.onChange = (mode) => {
   if (mode !== 'CHECKING') {
     checkingMode.hideUI();
   }
+  if (mode !== 'FINDING') {
+    findingMode.hideUI();
+  }
 
   const editorViewEl = document.getElementById('editor-view');
   if (editorViewEl) {
-    editorViewEl.classList.toggle('checking-active', mode === 'CHECKING');
+    editorViewEl.classList.toggle('checking-active', mode === 'CHECKING' || mode === 'FINDING');
     const visPlacement = settingsManager.config.visualizerPlacement || 'BOTTOM_CENTER';
     if (!settingsManager.config.visualizer || !visPlacement.startsWith('TOP')) {
-      editorViewEl.style.paddingTop = mode === 'CHECKING' ? '76px' : '2rem';
+      editorViewEl.style.paddingTop = (mode === 'CHECKING' || mode === 'FINDING') ? '76px' : '2rem';
     }
   }
 
@@ -381,7 +443,7 @@ focusManager.onChange = (mode) => {
     overviewMode.activate();
     document.querySelector('.editor-container').style.display = 'none';
     document.getElementById('visualizer-container').style.display = 'none';
-  } else if (mode === 'EDITOR' || mode === 'RENAMING' || mode === 'CHECKING' || mode === 'WORD_LIST_EDIT') {
+  } else if (mode === 'EDITOR' || mode === 'RENAMING' || mode === 'CHECKING' || mode === 'FINDING' || mode === 'WORD_LIST_EDIT') {
     overviewMode.deactivate();
     document.querySelector('.editor-container').style.display = 'flex';
     document.getElementById('visualizer-container').style.display = 'flex';
@@ -420,6 +482,9 @@ function updateStatusText(mode) {
     if (caseIcon) caseIcon.style.display = 'flex';
   } else if (mode === 'CHECKING') {
     if (modeIcon) modeIcon.innerHTML = '<i class="fa-solid fa-spell-check"></i>';
+    if (caseIcon) caseIcon.style.display = 'flex';
+  } else if (mode === 'FINDING') {
+    if (modeIcon) modeIcon.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i>';
     if (caseIcon) caseIcon.style.display = 'flex';
   } else if (mode === 'EDITOR' || mode === 'RENAMING' || mode === 'WORD_LIST_EDIT') {
     if (modeIcon) {
@@ -503,6 +568,16 @@ function updateStatusText(mode) {
             <i class="fa-solid fa-a icon-green"></i> Space&emsp;
             <i class="fa-solid fa-b icon-red"></i> Newline&emsp;
             <strong>LB</strong> Backspace
+        </span>
+    `;
+  } else if (mode === 'FINDING') {
+    html = `
+        <span class="notification-persistent">
+            <i class="fa-solid fa-b icon-red"></i> / <strong>RB</strong> Next&emsp;
+            <i class="fa-solid fa-x icon-blue"></i> / <strong>LB</strong> Prev&emsp;
+            <i class="fa-solid fa-y icon-yellow"></i> Clear&emsp;
+            <i class="fa-solid fa-a icon-green"></i> Editor&emsp;
+            <i class="fa-solid fa-square-caret-right icon-grey"></i> <strong>Start:</strong> Menu
         </span>
     `;
   } else if (mode === 'VISUAL_SELECT') {
@@ -715,6 +790,18 @@ if (gearBtn) {
     });
   }
 
+  const searchBtn = document.getElementById('search-mode-btn');
+  if (searchBtn) {
+    searchBtn.addEventListener('click', () => {
+      if (!searchMenu.isOpen) {
+        const gp = gamepadManager.getActiveGamepad();
+        const currentInput = (gp && typingEngine.mapper) ? typingEngine.mapper.map(gp) : null;
+        searchMenu.open(currentInput);
+        focusManager.setMode('SEARCH_MENU');
+      }
+    });
+  }
+
   const checkBtn = document.getElementById('check-mode-btn');
   if (checkBtn) {
     checkBtn.addEventListener('click', () => {
@@ -768,7 +855,7 @@ settingsManager.onUpdate = (config) => {
       if (placement.startsWith('TOP')) {
         editor.style.paddingTop = '320px';
       } else {
-        editor.style.paddingTop = focusManager.mode === 'CHECKING' ? '76px' : '2rem';
+        editor.style.paddingTop = (focusManager.mode === 'CHECKING' || focusManager.mode === 'FINDING') ? '76px' : '2rem';
         editor.style.paddingBottom = '320px';
       }
     }

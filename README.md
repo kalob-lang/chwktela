@@ -13,8 +13,9 @@ A gamepad-only [Kalob](https://kalob-lang.github.io) text editor designed for ef
   - **Editor**: Standard text composition.
   - **Overview**: Grid-based navigation of document parts.
   - **Visual Select**: Precise text selection and manipulation.
+  - **Search Menu & Finding**: Top-left interactive search field for forward/reverse part and book searches with persistent queries and Visual Select integration.
   - **Spellcheck Menu & Checking**: Segment-level Kalob spellchecking powered by `kalob-spell`, with custom `ignore_words` / `add_words` lists and interactive error navigation.
-  - **Gutter**: Bottom bar for file management, settings, spellchecking, and gamepad configuration.
+  - **Gutter**: Bottom bar for file management, search, settings, spellchecking, and gamepad configuration.
 - **Persistence**: Auto-saves content and settings to LocalStorage.
 - **Undo/Redo**: Robust history system saved to SessionStorage.
 - **Citations**: Atomic citation tags `{{cite:x,y}}` with jump navigation support.
@@ -101,6 +102,20 @@ Hold both **LT + RT** to access the `PUNCTUATION` layers defined by the active w
 - **D-Pad**: Expand/Shrink Selection
 - **West (X)**: Cut
 - **South (A)**: Copy
+
+### Search (`SEARCH_MENU` & `FINDING` Modes)
+- **Open**: Click the magnifying glass icon (`fa-magnifying-glass`) next to the Case Mode icon (before the Check Mode icon) or select it in Gutter Mode to open the **Search Menu** (`SEARCH_MENU`).
+- **Search Menu (`SEARCH_MENU`)**:
+  - **Search Part**: Enter `FINDING` mode scoped to the current part.
+  - **Search Book**: Enter `FINDING` mode scoped to all parts in the book.
+  - **Done**: Return to `GUTTER` mode.
+- **Finding Mode (`FINDING`)**: Opens a top-left gutter with the **Part / Book** toggle, the active search field (with cursor focused inside so gamepad sticks/triggers/punctuation/case layers type directly into the query), and (once a search runs) a `current / total` match counter. Queries persist across menu exits unless cleared; entering from Visual Select mode with an active selection replaces the search field with the selected text.
+  - **East (B) / RB**: Perform search forward, jump to the next nearest match, update `current / total`, and place the editor cursor immediately after the match.
+  - **West (X) / LB**: Perform search in reverse, jump to the previous nearest match, update `current / total`, and place the editor cursor immediately before the match.
+  - **D-Pad Left / Right**: Move cursor inside the search field.
+  - **North (Y)**: Clear the search field and reset `current / total` counts (`Both Triggers + Y` rotates punctuation layers).
+  - **South (A)**: Exit `FINDING` mode and enter `EDITOR` mode immediately at the target match location.
+  - **Start**: Exit `FINDING` mode and return to `SEARCH_MENU`.
 
 ### Spellcheck (`SPELLCHECK_MENU` & `CHECKING` Modes)
 - **Enable**: Toggle **Spellcheck** in Settings. When enabled, the Check Mode icon (`fa-circle-check` / `fa-circle-exclamation`) appears next to the Case Mode icon in the bottom bar (with a lower-right error count badge in Editor Mode).
@@ -201,14 +216,7 @@ Spellchecking and `kalob-spell` operate on Latin Kalob lexemes. Whenever you add
 - [x] In Editor Mode, part navigation using Select + D-Pad
 - [x] Add a joystick layer for symbols/numbers
 - [x] New Modes: SPELLCHECK_MENU, CHECKING
-- [ ] New Modes: SEARCH_MENU, FINDING
-    - An icon <i class="fa-solid fa-magnifying-glass"></i> is next to the Case Mode icon
-    - When clicked, it opens the Search Menu (SEARCH_MENU mode)
-    - In the Search Menu, the following options are available:
-        - Search Part: A button for entering FINDING mode (uses the new buffer style), set to search within the current part
-        - Search Book: A button for entering FINDING mode (uses the new buffer style), set to search within the current book
-        - Done: A button for returning to the Gutter (GUTTER mode)
-    - In FINDING mode, the user is in the editor buffer and can use standard editor input mappings except for the following:
+- [x] New Modes: SEARCH_MENU, FINDING
 - [ ] Allow parts to be external links to websites that load in an iframe
 
 ## License

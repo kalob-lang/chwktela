@@ -4,8 +4,9 @@ export class Gutter {
         this.config = config || {};
 
         // Define items (order matches UI)
-        // Check Mode (when enabled) | Export | Gamepad | Settings | Help | Book Menu
+        // Search Mode | Check Mode (when enabled) | Export | Gamepad | Settings | Help | Book Menu
         this.items = [
+            'search-mode-btn',
             'check-mode-btn',
             'export-logs-btn',
             'gamepad-btn',
@@ -23,7 +24,7 @@ export class Gutter {
         return this.items.filter((id) => {
             if (typeof document === 'undefined') return id !== 'check-mode-btn';
             const el = document.getElementById(id);
-            if (!el) return id !== 'check-mode-btn';
+            if (!el) return false;
             if (el.style.display === 'none') return false;
             if (typeof window !== 'undefined' && window.getComputedStyle) {
                 return window.getComputedStyle(el).display !== 'none';

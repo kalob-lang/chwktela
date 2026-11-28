@@ -94,6 +94,21 @@ export class EditorRenderer {
             : [];
 
         const activeError = renderOptions.activeError || null;
+        const searchMatch = renderOptions.searchMatch || null;
+        const hasValidSearchMatch =
+            searchMatch &&
+            typeof searchMatch.from === 'number' &&
+            typeof searchMatch.to === 'number' &&
+            searchMatch.to > searchMatch.from &&
+            searchMatch.from >= 0 &&
+            searchMatch.from < content.length;
+
+        const clampedSearchMatch = hasValidSearchMatch
+            ? {
+                from: Math.max(0, searchMatch.from),
+                to: Math.min(content.length, searchMatch.to),
+            }
+            : null;
 
         let html = "";
 
@@ -108,7 +123,7 @@ export class EditorRenderer {
             html = processText(preSelect);
             html += `<span class="selection-highlight">${esc(range)}</span>`;
             html += processText(postSelect);
-        } else if (errors.length === 0) {
+        } else if (errors.length === 0 && !clampedSearchMatch) {
             const before = content.slice(0, cursor);
             const after = content.slice(cursor);
 
@@ -150,51 +165,102 @@ export class EditorRenderer {
             if (cursorType === 'UNDERLINE') cursorSubClass = 'cursor-underline';
 
             const sortedErrors = [...errors].sort((a, b) => a.from - b.from);
-            let pos = 0;
-
+            const normalizedErrors = [];
+            let errPos = 0;
             for (const err of sortedErrors) {
-                if (err.from < pos) continue;
+                if (err.from < errPos || err.to <= err.from) continue;
+                normalizedErrors.push(err);
+                errPos = err.to;
+            }
 
-                if (pos < err.from) {
+            if (!clampedSearchMatch) {
+                let pos = 0;
+
+                for (const err of normalizedErrors) {
+                    if (pos < err.from) {
+                        html += this._renderSliceWithCursor(
+                            content,
+                            pos,
+                            err.from,
+                            cursor,
+                            pendingHtml,
+                            cursorType,
+                            cursorSubClass
+                        );
+                    }
+
+                    const isActive =
+                        activeError &&
+                        activeError.from === err.from &&
+                        activeError.to === err.to;
+                    const cls = isActive ? 'spell-error spell-error-active' : 'spell-error';
+                    const errInner = this._renderSliceWithCursor(
+                        content,
+                        err.from,
+                        err.to,
+                        cursor,
+                        pendingHtml,
+                        cursorType,
+                        cursorSubClass
+                    );
+                    html += `<span class="${cls}">${errInner}</span>`;
+                    pos = err.to;
+                }
+
+                if (pos < content.length) {
                     html += this._renderSliceWithCursor(
                         content,
                         pos,
-                        err.from,
+                        content.length,
                         cursor,
                         pendingHtml,
                         cursorType,
                         cursorSubClass
                     );
                 }
+            } else {
+                const boundaries = new Set([0, content.length, clampedSearchMatch.from, clampedSearchMatch.to]);
+                for (const err of normalizedErrors) {
+                    boundaries.add(Math.max(0, err.from));
+                    boundaries.add(Math.min(content.length, err.to));
+                }
+                const pts = [...boundaries].sort((a, b) => a - b);
 
-                const isActive =
-                    activeError &&
-                    activeError.from === err.from &&
-                    activeError.to === err.to;
-                const cls = isActive ? 'spell-error spell-error-active' : 'spell-error';
-                const errInner = this._renderSliceWithCursor(
-                    content,
-                    err.from,
-                    err.to,
-                    cursor,
-                    pendingHtml,
-                    cursorType,
-                    cursorSubClass
-                );
-                html += `<span class="${cls}">${errInner}</span>`;
-                pos = err.to;
-            }
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const segStart = pts[i];
+                    const segEnd = pts[i + 1];
+                    if (segEnd <= segStart) continue;
 
-            if (pos < content.length) {
-                html += this._renderSliceWithCursor(
-                    content,
-                    pos,
-                    content.length,
-                    cursor,
-                    pendingHtml,
-                    cursorType,
-                    cursorSubClass
-                );
+                    const coveringErr = normalizedErrors.find((e) => e.from <= segStart && e.to >= segEnd);
+                    const inSearch = clampedSearchMatch.from <= segStart && clampedSearchMatch.to >= segEnd;
+
+                    const inner = this._renderSliceWithCursor(
+                        content,
+                        segStart,
+                        segEnd,
+                        cursor,
+                        pendingHtml,
+                        cursorType,
+                        cursorSubClass
+                    );
+
+                    const classes = [];
+                    if (coveringErr) {
+                        const isActive =
+                            activeError &&
+                            activeError.from === coveringErr.from &&
+                            activeError.to === coveringErr.to;
+                        classes.push('spell-error');
+                        if (isActive) classes.push('spell-error-active');
+                    }
+                    if (inSearch) {
+                        classes.push('search-match-active');
+                    }
+
+                    html += classes.length > 0
+                        ? `<span class="${classes.join(' ')}">${inner}</span>`
+                        : inner;
+                }
             }
 
             if (cursor >= content.length) {
@@ -210,9 +276,11 @@ export class EditorRenderer {
         this.container.innerHTML = html;
 
         // Auto Scroll
-        const cursorEl = this.container.querySelector('.cursor');
-        if (cursorEl) {
-            cursorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const scrollTarget =
+            this.container.querySelector('.search-match-active') ||
+            this.container.querySelector('.cursor');
+        if (scrollTarget) {
+            scrollTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
     }
 }

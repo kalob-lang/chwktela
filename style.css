@@ -1264,7 +1264,17 @@ body {
 }
 
 
-/* Spellcheck & Checking Mode */
+/* Spellcheck, Search & Checking/Finding Modes */
+.search-mode-indicator {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.9;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
 .check-mode-indicator {
   position: relative;
   display: inline-flex;
@@ -1449,4 +1459,48 @@ body {
   color: #999;
   font-style: italic;
   font-size: 0.9rem;
+}
+
+.finding-gutter {
+  max-width: calc(100% - 32px);
+  flex-wrap: wrap;
+}
+
+.finding-search-field {
+  min-width: 180px;
+  max-width: 360px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-family: var(--app-font);
+  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.finding-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  background: var(--color-accent);
+  margin: 0 1px;
+  animation: blink 1s step-end infinite;
+}
+
+.finding-placeholder {
+  color: #888;
+  font-style: italic;
+}
+
+.search-match-active {
+  background: rgba(67, 233, 123, 0.28);
+  border: 1px solid #43e97b;
+  border-radius: 4px;
+  padding: 0 2px;
+  box-shadow: 0 0 8px rgba(67, 233, 123, 0.45);
 }

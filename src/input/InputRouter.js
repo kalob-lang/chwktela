@@ -16,11 +16,13 @@ export class InputRouter {
             editorMode,
             visualSelectMode,
             checkingMode,
+            findingMode,
             wordListEditMode,
             settingsManager,
             gamepadMenu,
             bookMenu,
             spellcheckMenu,
+            searchMenu,
             helpManager,
             gridOverview,
             gamepadManager,
@@ -44,6 +46,11 @@ export class InputRouter {
                 gamepadManager.lastStart = startPressed;
                 gamepadManager.lastSelect = selectPressed;
                 return;
+            } else if (focusManager.mode === 'FINDING') {
+                findingMode?.returnToMenu?.(frameInput);
+                gamepadManager.lastStart = startPressed;
+                gamepadManager.lastSelect = selectPressed;
+                return;
             } else if (focusManager.mode === 'WORD_LIST_EDIT') {
                 wordListEditMode?.cancel?.(frameInput);
                 gamepadManager.lastStart = startPressed;
@@ -56,6 +63,7 @@ export class InputRouter {
                 else if (focusManager.mode === 'SETTINGS_MENU') settingsManager.toggle();
                 else if (focusManager.mode === 'GAMEPAD_MENU') gamepadMenu.close();
                 else if (focusManager.mode === 'SPELLCHECK_MENU') spellcheckMenu?.toggle?.();
+                else if (focusManager.mode === 'SEARCH_MENU') searchMenu?.toggle?.();
                 else if (focusManager.mode === 'DIALOG_CONFIRM') this.closeConfirmModal();
 
                 if (focusManager.mode === 'GUTTER') {
@@ -71,6 +79,7 @@ export class InputRouter {
             focusManager.mode === 'DIALOG_CONFIRM' ||
             focusManager.mode === 'RENAMING' ||
             focusManager.mode === 'CHECKING' ||
+            focusManager.mode === 'FINDING' ||
             focusManager.mode === 'WORD_LIST_EDIT'
         ) {
             this.selectActive = false;
@@ -151,6 +160,10 @@ export class InputRouter {
                 spellcheckMenu?.handleInput(frameInput);
                 break;
 
+            case 'SEARCH_MENU':
+                searchMenu?.handleInput(frameInput);
+                break;
+
             case 'OVERVIEW':
                 overviewMode.handleInput(frameInput);
                 break;
@@ -163,6 +176,10 @@ export class InputRouter {
 
             case 'CHECKING':
                 checkingMode?.handleInput(frameInput, gamepad);
+                break;
+
+            case 'FINDING':
+                findingMode?.handleInput(frameInput, gamepad);
                 break;
 
             case 'WORD_LIST_EDIT':

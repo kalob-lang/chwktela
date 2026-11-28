@@ -140,6 +140,26 @@ export class HelpManager {
                     <p><i class="fa-solid fa-square-caret-right icon-grey"></i> <strong>Start</strong>: Return to Spelling Menu</p>
                     <p><i class="fa-solid fa-square-caret-left icon-grey"></i> <strong>Select</strong>: Exit to Overview Mode</p>
                 `
+            },
+            {
+                title: "Search & Finding",
+                text: `
+                    <h3>Search Menu</h3>
+                    <p>Click the <i class="fa-solid fa-magnifying-glass"></i> icon next to the Case Mode indicator (or select it in Gutter Mode) to open the <strong>Search Menu</strong>:</p>
+                    <p><strong>Search Part</strong>: Enter Finding Mode scoped to the current part.</p>
+                    <p><strong>Search Book</strong>: Enter Finding Mode scoped to the entire book.</p>
+                    <p><strong>Done</strong>: Return to Gutter Mode.</p>
+
+                    <h3>Finding Mode</h3>
+                    <p>A top-left gutter displays the <strong>Part / Book</strong> toggle, the search field, and (after searching) the current and total result counts.</p>
+                    <p>Type your keyword directly into the search field with the analog sticks; use <i class="fa-solid fa-arrows-left-right icon-purple"></i> <strong>Left / Right</strong> to move inside the search field. Whatever you typed persists when returning unless cleared.</p>
+                    <p>If you had text selected in <strong>Visual Select Mode</strong>, entering Finding Mode pre-fills the search field with your selection.</p>
+                    <p><i class="fa-solid fa-b icon-red"></i> / <strong>RB</strong>: Search forward &amp; place cursor immediately after next match</p>
+                    <p><i class="fa-solid fa-x icon-blue"></i> / <strong>LB</strong>: Search reverse &amp; place cursor immediately before previous match</p>
+                    <p><i class="fa-solid fa-y icon-yellow"></i>: Clear search field and result counts</p>
+                    <p><i class="fa-solid fa-a icon-green"></i>: Exit directly to Editor Mode at the target location</p>
+                    <p><i class="fa-solid fa-square-caret-right icon-grey"></i> <strong>Start</strong>: Exit to Search Menu</p>
+                `
             }
         ];
 

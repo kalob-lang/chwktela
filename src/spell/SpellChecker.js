@@ -8,6 +8,7 @@ import {
   strictNounRootsArray,
 } from 'kalob-spell';
 import { fromLatin, toLatin, toLatinWithMap } from '../scripts/ScriptRegistry.js';
+import { getOrderedPartEntries as getOrderedGridPartEntries } from '../book/partOrder.js';
 
 export const IGNORE_WORDS_STORAGE_KEY = 'ignore_words';
 export const ADD_WORDS_STORAGE_KEY = 'add_words';
@@ -364,16 +365,7 @@ export class SpellChecker {
   }
 
   getOrderedPartEntries(bookManager) {
-    const partsMap = bookManager?.getAllParts?.() || {};
-    return Object.entries(partsMap)
-      .map(([key, part]) => {
-        const [x, y] = key.split(',').map(Number);
-        return { key, x, y, part };
-      })
-      .sort((a, b) => {
-        if (b.y !== a.y) return b.y - a.y;
-        return a.x - b.x;
-      });
+    return getOrderedGridPartEntries(bookManager);
   }
 
   checkBook(bookManager, scriptName) {
