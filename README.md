@@ -23,7 +23,7 @@ A gamepad-only [Kalob](https://kalob-lang.github.io) text editor designed for ef
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/your-repo/chwktela.git
+   git clone https://github.com/kalob-lang/chwktela.git
    cd chwktela
    ```
 
