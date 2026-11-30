@@ -4,11 +4,12 @@ export class Gutter {
         this.config = config || {};
 
         // Define items (order matches UI)
-        // Search Mode | Check Mode (when enabled) | Export | Gamepad | Settings | Help | Book Menu
+        // Search Mode | Check Mode (when enabled) | Export | Game | Gamepad | Settings | Help | Book Menu
         this.items = [
             'search-mode-btn',
             'check-mode-btn',
             'export-logs-btn',
+            'game-menu-btn',
             'gamepad-btn',
             'settings-btn',
             'help-btn',

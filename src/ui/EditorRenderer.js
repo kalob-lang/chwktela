@@ -81,6 +81,11 @@ export class EditorRenderer {
             pendingHtml = `<span class="pending-text">${open}${esc(pending)}${close}</span>`;
         }
 
+        if (renderOptions.gamePartView) {
+            this._renderGamePartView(renderOptions.gamePartView, pendingHtml);
+            return;
+        }
+
         // Selection Logic
         const anchor = selectionAnchor;
         const isSelectionActive = (anchor !== undefined && anchor !== null && anchor !== cursor);
@@ -278,6 +283,108 @@ export class EditorRenderer {
         // Auto Scroll
         const scrollTarget =
             this.container.querySelector('.search-match-active') ||
+            this.container.querySelector('.cursor');
+        if (scrollTarget) {
+            scrollTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    }
+
+    _renderGamePartView(view, pendingHtml) {
+        const cursorType = this.settingsManager?.config?.cursorType || 'BAR';
+        let cursorSubClass = 'cursor-bar';
+        if (cursorType === 'BLOCK') cursorSubClass = 'cursor-block';
+        if (cursorType === 'UNDERLINE') cursorSubClass = 'cursor-underline';
+
+        const renderCitationSlot = (slotInfo, labelPrefix, arrowLabel) => {
+            if (!slotInfo) return '';
+            const activeCls = slotInfo.active ? 'game-cite-active' : '';
+            if (slotInfo.cite) {
+                const { x, y } = slotInfo.cite;
+                if (slotInfo.active && cursorType === 'BAR') {
+                    return `<div class="game-cite-row">${labelPrefix} <span class="citation-pill game-cite-slot ${activeCls}">${x} . ${y}</span><span class="cursor ${cursorSubClass}"></span></div>`;
+                }
+                const cursorCls = slotInfo.active ? `cursor ${cursorSubClass} cursor-atomic` : '';
+                return `<div class="game-cite-row">${labelPrefix} <span class="citation-pill game-cite-slot ${activeCls} ${cursorCls}">${x} . ${y}</span></div>`;
+            }
+            const cursorHtml = slotInfo.active ? `<span class="cursor ${cursorSubClass}"></span>` : '';
+            return `<div class="game-cite-row">${labelPrefix} <span class="game-cite-slot game-cite-empty ${activeCls}">${cursorHtml}${arrowLabel}</span></div>`;
+        };
+
+        let html = `<div class="game-part-header">${this._escapePlain(view.title || '')}</div>`;
+        if (view.arriving) {
+            html += renderCitationSlot(view.arriving, '<span class="game-slot-label">Arriving:</span>', '← Cite Previous');
+        }
+
+        html += '<div class="game-part-body">';
+        for (const seg of view.segments || []) {
+            if (seg.type === 'text') {
+                html += `<span class="game-fixed-text">${this._escapePlain(seg.text)}</span>`;
+                continue;
+            }
+
+            const classes = ['game-blank'];
+            if (seg.active) classes.push('game-blank-active');
+            if (seg.evalState?.valid) {
+                classes.push('game-blank-correct');
+            } else if (seg.entered && seg.entered.length > 0) {
+                classes.push('spell-error', 'game-blank-error');
+            } else {
+                classes.push('game-blank-empty');
+            }
+
+            let inner = '';
+            const entered = seg.entered || '';
+            if (entered.length > 0) {
+                if (seg.active) {
+                    const cur = Math.max(0, Math.min(seg.cursor ?? entered.length, entered.length));
+                    if (cur < entered.length) {
+                        inner = this._renderSliceWithCursor(
+                            entered,
+                            0,
+                            entered.length,
+                            cur,
+                            pendingHtml,
+                            cursorType,
+                            cursorSubClass
+                        );
+                    } else {
+                        inner = this._escapePlain(entered) + pendingHtml;
+                        inner += cursorType === 'BAR'
+                            ? `<span class="cursor ${cursorSubClass}"></span>`
+                            : `<span class="cursor ${cursorSubClass}">&nbsp;</span>`;
+                    }
+                } else {
+                    inner = this._escapePlain(entered);
+                }
+            } else {
+                if (seg.active) {
+                    const cursorSpan = cursorType === 'BAR'
+                        ? `<span class="cursor ${cursorSubClass}"></span>`
+                        : `<span class="cursor ${cursorSubClass}">&nbsp;</span>`;
+                    inner = cursorSpan + pendingHtml;
+                    if (seg.ghostText) {
+                        inner += `<span class="game-ghost">${this._escapePlain(seg.ghostText)}</span>`;
+                    }
+                } else if (seg.ghostText) {
+                    inner = `<span class="game-ghost">${this._escapePlain(seg.ghostText)}</span>`;
+                } else {
+                    inner = '<span class="game-ghost">&nbsp;&nbsp;&nbsp;&nbsp;</span>';
+                }
+            }
+
+            html += `<span class="${classes.join(' ')}">${inner}</span>`;
+        }
+        html += '</div>';
+
+        if (view.leaving) {
+            html += renderCitationSlot(view.leaving, '<span class="game-slot-label">Leaving:</span>', 'Cite Next →');
+        }
+
+        this.container.innerHTML = html;
+
+        const scrollTarget =
+            this.container.querySelector('.game-blank-active') ||
+            this.container.querySelector('.game-cite-active') ||
             this.container.querySelector('.cursor');
         if (scrollTarget) {
             scrollTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });

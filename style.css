@@ -350,10 +350,18 @@ body {
   font-size: 0.8em;
   vertical-align: middle;
   margin: 0 2px;
+  white-space: nowrap;
   user-select: none;
   /* Make it feel uneditable */
   pointer-events: none;
   /* Let clicks pass through (though gamepad driven) */
+}
+
+.citation-pill.cursor-atomic {
+  width: auto;
+  height: auto;
+  margin-left: 2px;
+  vertical-align: middle;
 }
 
 /* Grid Overview - Infinite 3D World */
@@ -1325,13 +1333,11 @@ body {
 }
 
 .grid-part.has-spell-errors {
-  border-color: #ff4444;
-  box-shadow: 0 0 18px rgba(255, 68, 68, 0.5);
+  /* Highlight indicated via lower-right .grid-error-badge without overriding part border indicators */
 }
 
 .grid-part.selected.has-spell-errors {
-  border-color: #ff4444;
-  box-shadow: 0 0 30px rgba(255, 68, 68, 0.7), inset 0 0 15px rgba(255, 0, 85, 0.35);
+  /* Keep selected accent border intact */
 }
 
 .grid-error-badge {
@@ -1503,4 +1509,268 @@ body {
   border-radius: 4px;
   padding: 0 2px;
   box-shadow: 0 0 8px rgba(67, 233, 123, 0.45);
+}
+
+/* Games Menu & Story Solver */
+#game-menu-btn.game-active-indicator {
+  color: #38bdf8;
+  opacity: 1;
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+}
+
+#game-menu-btn.game-active-indicator.nav-selected {
+  color: var(--color-accent);
+  text-shadow: 0 0 10px var(--color-accent);
+}
+
+.game-connections-indicator {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.95;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.game-connections-indicator .game-conn-red {
+  color: #ff5858;
+}
+
+.game-connections-indicator .game-conn-yellow {
+  color: #f6d365;
+}
+
+.game-connections-indicator .game-conn-green {
+  color: #43e97b;
+}
+
+.game-conn-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #f6d365;
+  color: #111;
+  font-size: 0.7rem;
+  font-weight: bold;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.game-connections-indicator.conn-all-green .game-conn-badge {
+  background: #43e97b;
+}
+
+.grid-game-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.grid-game-badge-silver {
+  background: linear-gradient(135deg, #e5e9f0, #9aa4b2);
+  color: #1a1c23;
+  border: 1px solid #fff;
+}
+
+.grid-game-badge-gold {
+  background: linear-gradient(135deg, #ffe259, #ffa751);
+  color: #1f1400;
+  border: 1px solid #fff5b8;
+  box-shadow: 0 0 12px rgba(255, 215, 0, 0.55);
+}
+
+.grid-part.valid-cite-neighbor {
+  border-color: #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
+}
+
+.grid-empty-slot.game-empty-cell {
+  border-color: rgba(255, 255, 255, 0.06);
+  opacity: 0.35;
+}
+
+.story-connections-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.story-connection-line {
+  fill: none;
+  stroke: rgba(56, 189, 248, 0.45);
+  stroke-width: 5px;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.85));
+}
+
+.story-connection-pulse {
+  fill: none;
+  stroke: #7dd3fc;
+  stroke-width: 4px;
+  stroke-linecap: round;
+  stroke-dasharray: 22 28;
+  animation: storyFlowPulse 1.3s linear infinite;
+  filter: drop-shadow(0 0 10px #38bdf8);
+}
+
+@keyframes storyFlowPulse {
+  from {
+    stroke-dashoffset: 50;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.story-connection-spark {
+  fill: none;
+  stroke: #fef08a;
+  stroke-width: 7px;
+  stroke-linecap: round;
+  stroke-dasharray: 36 420;
+  filter: drop-shadow(0 0 14px #fde047) drop-shadow(0 0 24px #38bdf8);
+  animation: storyVictorySpark 1.15s ease-in-out 1 forwards;
+}
+
+@keyframes storyVictorySpark {
+  0% {
+    stroke-dashoffset: 380;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.25;
+  }
+}
+
+/* Gameplay Editor Blank & Citation Slots */
+.game-part-header {
+  font-size: 1.8rem;
+  font-weight: bold;
+  color: var(--color-accent);
+  margin-bottom: 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 0.5rem;
+}
+
+.game-part-body {
+  font-size: 1.5rem;
+  line-height: 2;
+  white-space: pre-wrap;
+}
+
+.game-fixed-text {
+  color: var(--color-text);
+  opacity: 0.9;
+}
+
+.game-cite-row {
+  margin: 0.8rem 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-slot-label {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #888;
+}
+
+.game-cite-slot {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 1rem;
+}
+
+.game-cite-empty {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px dashed #38bdf8;
+  color: #7dd3fc;
+}
+
+.game-cite-active {
+  outline: 2px solid var(--color-accent);
+  box-shadow: 0 0 12px rgba(255, 0, 85, 0.5);
+}
+
+.game-blank {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 3ch;
+  padding: 0 6px;
+  margin: 0 2px;
+  border-radius: 5px;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.game-blank-active {
+  border-bottom-color: var(--color-accent);
+  background: rgba(255, 0, 85, 0.14);
+  box-shadow: 0 0 8px rgba(255, 0, 85, 0.35);
+}
+
+.game-blank-correct {
+  border-bottom-color: #43e97b;
+  background: rgba(67, 233, 123, 0.15);
+  color: #a7f3d0;
+}
+
+.game-ghost {
+  color: rgba(255, 255, 255, 0.32);
+  font-style: italic;
+  user-select: none;
+}
+
+.story-complete-stats {
+  margin-top: 1.25rem;
+  padding: 0.85rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.story-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+  color: #ccc;
+}
+
+.story-stat-row strong {
+  color: #fff;
 }

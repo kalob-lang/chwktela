@@ -28,6 +28,10 @@ import { WordListEditMode } from './modes/WordListEditMode.js';
 import { CheckingMode } from './modes/CheckingMode.js';
 import { SearchMenu } from './ui/SearchMenu.js';
 import { FindingMode } from './modes/FindingMode.js';
+import { GameMenu } from './ui/GameMenu.js';
+import { LevelSubmitModal } from './ui/LevelSubmitModal.js';
+import { StoryCompleteModal } from './ui/StoryCompleteModal.js';
+import { StorySolverGame } from './games/StorySolverGame.js';
 
 document.querySelector('#app').innerHTML = `
   <div class="container">
@@ -68,8 +72,10 @@ document.querySelector('#app').innerHTML = `
         <div id="case-indicator"><i class="fa-regular fa-circle"></i></div>
         <div id="search-mode-btn" class="settings-trigger search-mode-indicator" title="Search Menu"><i class="fa-solid fa-magnifying-glass"></i></div>
         <div id="check-mode-btn" class="settings-trigger check-mode-indicator" title="Spellcheck Menu" style="display: none;"><i class="fa-solid fa-circle-check"></i></div>
+        <div id="game-connections-indicator" class="settings-trigger game-connections-indicator" title="Story Connections" style="display: none;"><i class="fa-solid fa-square-share-nodes"></i></div>
         <div class="header-actions">
             <div id="export-logs-btn" class="settings-trigger" title="Export Debug Logs"><i class="fa-solid fa-file-export"></i></div>
+            <div id="game-menu-btn" class="settings-trigger" title="Games"><i class="fa-brands fa-space-awesome"></i></div>
             <div id="gamepad-btn" class="settings-trigger" title="Controller Info"><i class="fa-solid fa-gamepad"></i></div>
             <div id="settings-btn" class="settings-trigger"><i class="fa-solid fa-gear"></i></div>
             <div id="help-btn" class="settings-trigger" title="Help"><i class="fa-solid fa-circle-question"></i></div>
@@ -184,24 +190,73 @@ const overviewMode = new OverviewMode({
 });
 const spellcheckMenu = new SpellcheckMenu();
 const searchMenu = new SearchMenu();
+const gameMenu = new GameMenu();
+const levelSubmitModal = new LevelSubmitModal();
+const storyCompleteModal = new StoryCompleteModal();
+let storySolver = null;
+
+function syncOverviewInput(fallbackInput = null) {
+  let input = fallbackInput;
+  try {
+    const gp = gamepadManager.getActiveGamepad();
+    if (gp && typingEngine.mapper) {
+      input = typingEngine.mapper.map(gp);
+    }
+  } catch (e) { console.warn("Failed to sync overview input", e); }
+
+  if (input && input.buttons) {
+    overviewMode.syncInputState(input);
+  } else {
+    overviewMode.lastButtons = {};
+  }
+}
 
 function updateCheckIndicator() {
-  const searchBtn = document.getElementById('search-mode-btn');
-  if (searchBtn) {
-    searchBtn.addEventListener('click', () => {
-      if (!searchMenu.isOpen) {
-        const gp = gamepadManager.getActiveGamepad();
-        const currentInput = (gp && typingEngine.mapper) ? typingEngine.mapper.map(gp) : null;
-        searchMenu.open(currentInput);
-        focusManager.setMode('SEARCH_MENU');
-      }
-    });
+  const checkBtn = document.getElementById('check-mode-btn');
+  const connEl = document.getElementById('game-connections-indicator');
+  const gameBtn = document.getElementById('game-menu-btn');
+
+  if (gameBtn) {
+    gameBtn.classList.toggle('game-active-indicator', Boolean(storySolver?.isActive?.()));
   }
 
-  const checkBtn = document.getElementById('check-mode-btn');
+  if (storySolver?.isPlaying?.()) {
+    if (checkBtn) {
+      checkBtn.style.display = (focusManager.mode === 'OVERVIEW' || focusManager.mode === 'EDITOR') ? 'flex' : 'none';
+      const invalidBlanks = storySolver.countTotalBlankErrors();
+      const iconHtml = invalidBlanks > 0
+        ? '<i class="fa-solid fa-circle-exclamation check-has-errors"></i>'
+        : '<i class="fa-solid fa-circle-check check-no-errors"></i>';
+      const badgeHtml = invalidBlanks > 0 ? `<span class="check-error-badge">${invalidBlanks}</span>` : '';
+      checkBtn.innerHTML = `${iconHtml}${badgeHtml}`;
+    }
+
+    if (connEl) {
+      if (focusManager.mode === 'OVERVIEW') {
+        connEl.style.display = 'flex';
+        const status = storySolver.getConnectionsStatus();
+        const colorCls = status.colorState === 'green'
+          ? 'game-conn-green'
+          : (status.colorState === 'yellow' ? 'game-conn-yellow' : 'game-conn-red');
+        connEl.classList.toggle('conn-all-green', status.colorState === 'green');
+        const badgeHtml = status.correctCount > 0 ? `<span class="game-conn-badge">${status.correctCount}</span>` : '';
+        connEl.innerHTML = `<i class="fa-solid fa-square-share-nodes ${colorCls}"></i>${badgeHtml}`;
+      } else {
+        connEl.style.display = 'none';
+      }
+    }
+
+    gutter.render();
+    return;
+  }
+
+  if (connEl) {
+    connEl.style.display = 'none';
+  }
+
   if (!checkBtn) return;
 
-  if (!settingsManager.config.spellcheck) {
+  if (!settingsManager.config.spellcheck || storySolver?.isBrowsingOrAuthoring?.()) {
     checkBtn.style.display = 'none';
     gutter.render();
     return;
@@ -263,6 +318,30 @@ searchMenu.onClose = () => {
         gutterMode.syncInputState(mapped);
       }
     } catch (e) { console.warn("Failed to sync gutter input", e); }
+  }
+};
+gameMenu.onClose = () => {
+  if (focusManager.mode === 'GAME_MENU') {
+    focusManager.setMode('GUTTER');
+    try {
+      const gp = gamepadManager.getActiveGamepad();
+      if (gp && typingEngine.mapper) {
+        const mapped = typingEngine.mapper.map(gp);
+        gutterMode.syncInputState(mapped);
+      }
+    } catch (e) { console.warn("Failed to sync gutter input", e); }
+  }
+};
+levelSubmitModal.onClose = (lastInput = null) => {
+  if (focusManager.mode === 'GAME_MODAL') {
+    syncOverviewInput(lastInput);
+    focusManager.setMode('OVERVIEW');
+  }
+};
+storyCompleteModal.onClose = (lastInput = null) => {
+  if (focusManager.mode === 'GAME_MODAL') {
+    syncOverviewInput(lastInput);
+    focusManager.setMode('OVERVIEW');
   }
 };
 
@@ -384,6 +463,52 @@ searchMenu.onAction = (action) => {
   }
 };
 
+storySolver = new StorySolverGame({
+  typingEngine,
+  bookManager,
+  focusManager,
+  gridOverview,
+  overviewMode,
+  gamepadManager,
+  renderer: editorRenderer,
+  spellChecker,
+  visualizer,
+  gameMenu,
+  levelSubmitModal,
+  storyCompleteModal,
+  showNotification: (msg) => showNotification(msg),
+  onIndicatorsUpdate: () => {
+    updateCheckIndicator();
+    updateStatusText(focusManager.mode);
+  },
+});
+overviewMode.storySolver = storySolver;
+gridOverview.setGameDependencies(storySolver);
+bookManager.onMutation = () => storySolver.saveBrowserMutations();
+
+gameMenu.onConfigChange = (cfg) => {
+  storySolver.setSettings(cfg);
+};
+gameMenu.onAction = (action, cfg) => {
+  if (action === 'story_solver' || action === 'exit_level') {
+    storySolver.enterLevelBrowser(cfg);
+  } else if (action === 'exit_game') {
+    storySolver.exitGame();
+  }
+};
+levelSubmitModal.onAction = (action, levelData, urls) => {
+  storySolver.handleLevelSubmitAction(action, levelData, urls);
+};
+storyCompleteModal.onAction = (action) => {
+  if (action === 'play_again') {
+    storySolver.startLevel(storySolver.playState?.levelKey);
+  } else if (action === 'level_browser') {
+    storySolver.enterLevelBrowser();
+  } else if (action === 'exit_game') {
+    storySolver.exitGame();
+  }
+};
+
 const inputRouter = new InputRouter({
   focusManager,
   gutterMode,
@@ -399,6 +524,8 @@ const inputRouter = new InputRouter({
   bookMenu,
   spellcheckMenu,
   searchMenu,
+  gameMenu,
+  storySolver,
   helpManager,
   gridOverview,
   gamepadManager,
@@ -440,6 +567,10 @@ focusManager.onChange = (mode) => {
 
   // Toggle UI visibility based on mode
   if (mode === 'OVERVIEW') {
+    storySolver?.handleAuthoringModeReturnToOverview?.();
+    if (storySolver?.isBrowsingOrAuthoring?.()) {
+      storySolver.saveBrowserMutations();
+    }
     overviewMode.activate();
     document.querySelector('.editor-container').style.display = 'none';
     document.getElementById('visualizer-container').style.display = 'none';
@@ -450,9 +581,14 @@ focusManager.onChange = (mode) => {
 
     // Ensure editor reflects current part content (Only for EDITOR, Renaming/Checking/WordList handle their own state)
     if (mode === 'EDITOR') {
-      editorMode.resetState();
-      const part = bookManager.getCurrentPart();
-      if (part) editorRenderer.render(part);
+      if (storySolver?.isPlaying?.()) {
+        storySolver.resetEditorState();
+        storySolver.renderActivePart();
+      } else {
+        editorMode.resetState();
+        const part = bookManager.getCurrentPart();
+        if (part) editorRenderer.render(part);
+      }
     }
   }
 
@@ -511,19 +647,39 @@ function updateStatusText(mode) {
 
   let html = '';
   if (mode === 'OVERVIEW') {
-    const isUpdate = !!focusManager.citationUpdateTarget;
+    const isUpdate = !!focusManager.citationUpdateTarget || !!storySolver?.pendingCitationSlot;
     const updateText = isUpdate
       ? `Update (<strong>Prev:</strong> ${overviewMode.cursor.x}, ${overviewMode.cursor.y})`
       : `Cite`;
 
-    html = `
-            <span class="notification-persistent">
-                <i class="fa-solid fa-arrows-up-down-left-right icon-purple"></i> Pan&emsp;
-                <i class="fa-solid fa-x icon-blue"></i> <strong>Hold 3s:</strong> Delete&emsp;
-                <i class="fa-solid fa-y icon-yellow"></i> Rename&emsp;
-                <i class="fa-solid fa-b icon-red"></i> ${updateText}
-            </span>
-        `;
+    if (storySolver?.isPlaying?.()) {
+      html = `
+              <span class="notification-persistent">
+                  <i class="fa-solid fa-arrows-up-down-left-right icon-purple"></i> Pan&emsp;
+                  <i class="fa-solid fa-a icon-green"></i> Open&emsp;
+                  <i class="fa-solid fa-b icon-red"></i> ${updateText}
+              </span>
+          `;
+    } else if (storySolver?.isBrowsingOrAuthoring?.()) {
+      html = `
+              <span class="notification-persistent">
+                  <i class="fa-solid fa-arrows-up-down-left-right icon-purple"></i> Pan&emsp;
+                  <i class="fa-solid fa-a icon-green"></i> Play / New&emsp;
+                  <i class="fa-solid fa-x icon-blue"></i> <strong>Hold:</strong> Edit&emsp;
+                  <i class="fa-solid fa-y icon-yellow"></i> Rename&emsp;
+                  <i class="fa-solid fa-b icon-red"></i> Submit
+              </span>
+          `;
+    } else {
+      html = `
+              <span class="notification-persistent">
+                  <i class="fa-solid fa-arrows-up-down-left-right icon-purple"></i> Pan&emsp;
+                  <i class="fa-solid fa-x icon-blue"></i> <strong>Hold 3s:</strong> Delete&emsp;
+                  <i class="fa-solid fa-y icon-yellow"></i> Rename&emsp;
+                  <i class="fa-solid fa-b icon-red"></i> ${updateText}
+              </span>
+          `;
+    }
   } else if (mode === 'RENAMING') {
     const oldName = focusManager.renameTarget ? focusManager.renameTarget.oldName : 'Unknown';
     html = `
@@ -805,11 +961,28 @@ if (gearBtn) {
   const checkBtn = document.getElementById('check-mode-btn');
   if (checkBtn) {
     checkBtn.addEventListener('click', () => {
+      if (storySolver?.isPlaying?.()) {
+        const remaining = storySolver.countTotalBlankErrors();
+        showNotification(remaining > 0 ? `${remaining} blank(s) remaining` : 'All blanks correct!');
+        return;
+      }
       if (!spellcheckMenu.isOpen) {
         const gp = gamepadManager.getActiveGamepad();
         const currentInput = (gp && typingEngine.mapper) ? typingEngine.mapper.map(gp) : null;
         spellcheckMenu.open(currentInput);
         focusManager.setMode('SPELLCHECK_MENU');
+      }
+    });
+  }
+
+  const gameBtn = document.getElementById('game-menu-btn');
+  if (gameBtn) {
+    gameBtn.addEventListener('click', () => {
+      if (!gameMenu.isOpen) {
+        const gp = gamepadManager.getActiveGamepad();
+        const currentInput = (gp && typingEngine.mapper) ? typingEngine.mapper.map(gp) : null;
+        gameMenu.open(currentInput);
+        focusManager.setMode('GAME_MENU');
       }
     });
   }
@@ -907,7 +1080,10 @@ settingsManager.onUpdate = (config) => {
 
   if (focusManager.mode === 'EDITOR' || focusManager.mode === 'GUTTER' || settingsManager.isOpen) {
     const part = bookManager.getCurrentPart();
-    if (part) editorRenderer.render(part);
+    if (part) {
+      if (storySolver?.isPlaying?.()) storySolver.renderActivePart();
+      else editorRenderer.render(part);
+    }
   }
   updateCheckIndicator();
   if (focusManager.mode === 'OVERVIEW') {
@@ -1051,6 +1227,12 @@ window.addEventListener('request-export-logs', () => {
 window.addEventListener('request-citation-insert', (e) => {
   console.log("Main: Received request-citation-insert", e.detail);
   const { x, y } = e.detail;
+
+  if (storySolver?.isPlaying?.()) {
+    storySolver.handleCitationInsert(x, y);
+    return;
+  }
+
   const part = bookManager.getCurrentPart();
 
   if (part) {

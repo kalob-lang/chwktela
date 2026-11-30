@@ -23,6 +23,8 @@ export class InputRouter {
             bookMenu,
             spellcheckMenu,
             searchMenu,
+            gameMenu,
+            storySolver,
             helpManager,
             gridOverview,
             gamepadManager,
@@ -64,6 +66,11 @@ export class InputRouter {
                 else if (focusManager.mode === 'GAMEPAD_MENU') gamepadMenu.close();
                 else if (focusManager.mode === 'SPELLCHECK_MENU') spellcheckMenu?.toggle?.();
                 else if (focusManager.mode === 'SEARCH_MENU') searchMenu?.toggle?.();
+                else if (focusManager.mode === 'GAME_MENU') gameMenu?.toggle?.();
+                else if (focusManager.mode === 'GAME_MODAL') {
+                    storySolver?.levelSubmitModal?.close?.();
+                    storySolver?.storyCompleteModal?.close?.();
+                }
                 else if (focusManager.mode === 'DIALOG_CONFIRM') this.closeConfirmModal();
 
                 if (focusManager.mode === 'GUTTER') {
@@ -77,6 +84,7 @@ export class InputRouter {
 
         if (
             focusManager.mode === 'DIALOG_CONFIRM' ||
+            focusManager.mode === 'GAME_MODAL' ||
             focusManager.mode === 'RENAMING' ||
             focusManager.mode === 'CHECKING' ||
             focusManager.mode === 'FINDING' ||
@@ -104,7 +112,11 @@ export class InputRouter {
 
                     if (dx !== 0 || dy !== 0) {
                         this.selectUsedForNav = true;
-                        editorMode?.switchAdjacentPart?.(dx, dy);
+                        if (storySolver?.isPlaying?.()) {
+                            storySolver.switchAdjacentPart(dx, dy);
+                        } else {
+                            editorMode?.switchAdjacentPart?.(dx, dy);
+                        }
                     }
 
                     if (editorMode) {
@@ -114,8 +126,22 @@ export class InputRouter {
             } else if (this.selectActive && !selectPressed && gamepadManager.lastSelect) {
                 if (!this.selectUsedForNav) {
                     if (focusManager.mode === 'OVERVIEW') {
+                        if (storySolver?.phase === 'browser') {
+                            // Level browser remains in Overview unless user creates/opens a level via A or Hold X
+                            this.selectActive = false;
+                            this.selectUsedForNav = false;
+                            this.lastSelectDpad = { ...dpad };
+                            gamepadManager.lastStart = startPressed;
+                            gamepadManager.lastSelect = selectPressed;
+                            return;
+                        }
                         focusManager.citationUpdateTarget = null;
                         gridOverview?.setLinkTarget?.(null);
+                        if (storySolver?.isPlaying?.()) {
+                            storySolver.pendingCitationSlot = null;
+                        }
+                    } else if (focusManager.mode === 'EDITOR' && storySolver?.isPlaying?.()) {
+                        storySolver.prepareOverviewFromEditor();
                     }
                     focusManager.toggleOverview();
                 }
@@ -164,13 +190,29 @@ export class InputRouter {
                 searchMenu?.handleInput(frameInput);
                 break;
 
+            case 'GAME_MENU':
+                gameMenu?.handleInput(frameInput);
+                break;
+
+            case 'GAME_MODAL':
+                if (storySolver?.storyCompleteModal?.isOpen) {
+                    storySolver.storyCompleteModal.handleInput(frameInput);
+                } else if (storySolver?.levelSubmitModal?.isOpen) {
+                    storySolver.levelSubmitModal.handleInput(frameInput);
+                }
+                break;
+
             case 'OVERVIEW':
                 overviewMode.handleInput(frameInput);
                 break;
 
             case 'EDITOR':
                 if (!(this.selectActive && selectPressed)) {
-                    editorMode.handleInput(frameInput, gamepad);
+                    if (storySolver?.isPlaying?.()) {
+                        storySolver.handleEditorInput(frameInput, gamepad);
+                    } else {
+                        editorMode.handleInput(frameInput, gamepad);
+                    }
                 }
                 break;
 

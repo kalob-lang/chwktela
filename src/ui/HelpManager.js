@@ -160,6 +160,26 @@ export class HelpManager {
                     <p><i class="fa-solid fa-a icon-green"></i>: Exit directly to Editor Mode at the target location</p>
                     <p><i class="fa-solid fa-square-caret-right icon-grey"></i> <strong>Start</strong>: Exit to Search Menu</p>
                 `
+            },
+            {
+                title: "Games: Story Solver",
+                text: `
+                    <h3>Games Menu</h3>
+                    <p>Click the <i class="fa-brands fa-space-awesome"></i> icon in the gutter (left of the gamepad icon) to open <strong>Games</strong>.</p>
+                    <p>Toggle <strong>Connections</strong> (<code>Orthogonal Only</code> vs <code>Orthogonal &amp; Diagonal</code>) and <strong>Blanks</strong> (<code>Answer</code>, <code>Clue</code>, <code>Empty</code>), then select <strong>Story Solver</strong>.</p>
+
+                    <h3>Level Browser</h3>
+                    <p>Each cell is a level written with a title on line 1, body text below, <code>[answer|clue]</code> blanks, and parts separated by <code>---</code>.</p>
+                    <p><i class="fa-solid fa-a icon-green"></i>: Play an existing level, or author a new level on an empty cell.</p>
+                    <p><i class="fa-solid fa-x icon-blue"></i> <strong>Hold:</strong> Open an existing level in Editor Mode to edit it.</p>
+                    <p><i class="fa-solid fa-b icon-red"></i>: Submit selected level to GitHub (Issue ticket or PR).</p>
+                    <p>Beaten levels earn a silver <i class="fa-solid fa-plus"></i> (Orthogonal) or gold <i class="fa-solid fa-asterisk"></i> (Diagonal) badge.</p>
+
+                    <h3>Playing Story Solver</h3>
+                    <p>Story parts are scrambled into a gapless Hamiltonian knot in Overview. Read parts, link them in order with arriving/leaving citations, and fill in blanks.</p>
+                    <p>Use D-Pad <strong>Up/Down/Left/Right</strong> in Editor to jump across <em>citation-arriving</em>, <em>blanks</em>, and <em>citation-leaving</em>. Press <strong>Select</strong> on a citation slot to pick an eligible neighbor in Overview with <i class="fa-solid fa-b icon-red"></i>, <strong>LB / X</strong> to delete a citation on both parts, or <strong>Select + D-Pad</strong> to switch adjacent parts.</p>
+                    <p><i class="fa-solid fa-square-share-nodes"></i> tracks correct citations (red &rarr; yellow &rarr; green), while the spellcheck icon tracks remaining blanks.</p>
+                `
             }
         ];
 

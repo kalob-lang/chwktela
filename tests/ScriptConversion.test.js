@@ -58,8 +58,8 @@ describe('AbugidaScript & ScriptRegistry', () => {
         expect(decodeCypher(':')).toBe('u');
         expect(decodeCypher('ı̈')).toBe('u');
 
-        // Also decodes U+0332 (from Abugida.json '◌̲') and U+033D (from 'ı̽')
-        expect(decodeCypher('c\u0332\u0307ƨv')).toBe('khozd');
+        // Also decodes U+0331 (from Abugida.json '◌̱') and U+033D (from 'ı̽')
+        expect(decodeCypher('c\u0331\u0307ƨv')).toBe('khozd');
         expect(decodeCypher('ı\u033D')).toBe('x');
         expect(decodeCypher('ɘ\u033D')).toBe('bx');
 

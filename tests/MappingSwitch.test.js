@@ -25,8 +25,8 @@ test('TypingEngine switches mappings correctly', () => {
     engine.setMapping('Abugida');
 
     expect(engine.currentMappingName).toBe('Abugida');
-    // Abugida uses combining underline carrier on BASE.LEFT.NORTH
-    expect(engine.mappings.BASE.LEFT.NORTH).toBe('◌̲');
+    // Abugida uses combining macron below carrier on BASE.LEFT.NORTH
+    expect(engine.mappings.BASE.LEFT.NORTH).toBe('◌̱');
 
     // But different punctuation
     expect(Array.isArray(engine.mappings.PUNCTUATION)).toBe(true);

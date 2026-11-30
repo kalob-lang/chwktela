@@ -40,25 +40,16 @@ export const postProc = {
     '6': 'bh', '7': 'dh', '8': 'gh', '9': 'zh', '@': 'jh'
 };
 
-export const reverseCypherMap = (() => {
-    const map = {};
-    for (const [latin, glyph] of Object.entries(cypherMap)) {
-        const nfd = glyph.normalize('NFD');
-        map[nfd] = latin;
-        // Also recognize U+0332 (combining low line from Abugida.json '◌̲') as aspiration mark
-        if (nfd.includes('\u0331')) {
-            map[nfd.replace(/\u0331/g, '\u0332')] = latin;
-        }
-    }
-    return map;
-})();
+export const reverseCypherMap = Object.fromEntries(
+    Object.entries(cypherMap).map(([latin, glyph]) => [glyph.normalize('NFD'), latin])
+);
 
 export const reverseVowelDiac = Object.fromEntries(
     Object.entries(vowelDiac).map(([vowel, diac]) => [diac, vowel])
 );
 
 const COMBINING_MARK_RE = /\p{M}/u;
-const ASPIRATION_MARKS = new Set(['\u0331', '\u0332']);
+const ASPIRATION_MARK = '\u0331';
 
 export function convertChunk(chunk, isPure = true, useToolU = true) {
     let s = chunk;
@@ -153,7 +144,7 @@ export function decodeCypherWithMap(text, baseOffset = 0) {
         const nfd = cluster.normalize('NFD');
         const isUnchangedOrder = nfd === cluster;
 
-        // Check 2-char aspirated glyph (base + U+0331 or U+0332) before 1-char base
+        // Check 2-char aspirated glyph (base + U+0331) before 1-char base
         let latin = null;
         let markStartIdx = 0;
         let consonantRawEnd = cEnd;
@@ -214,7 +205,7 @@ export function decodeCypherWithMap(text, baseOffset = 0) {
             }
 
             // Handle aspiration mark if a vowel mark somehow preceded it in raw order
-            if (ASPIRATION_MARKS.has(mark)) {
+            if (mark === ASPIRATION_MARK) {
                 continue;
             }
 

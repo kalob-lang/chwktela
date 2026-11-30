@@ -5,6 +5,7 @@ export class OverviewMode {
         this.bookManager = deps.bookManager;
         this.historyManager = deps.historyManager;
         this.focusManager = deps.focusManager; // To Request focus on A
+        this.storySolver = deps.storySolver || null;
 
         // Internal State
         this.cursor = { x: 0, y: 0 };
@@ -67,9 +68,11 @@ export class OverviewMode {
         if (buttons.rb && !this.lastButtons.rb) this.adjustZoom(-0.2);
 
         const isMod = buttons.north; // Y Button (North)
+        const isGamePlaying = Boolean(this.storySolver?.isPlaying?.());
+        const isGameBrowser = Boolean(this.storySolver?.isBrowsingOrAuthoring?.());
 
-        // Undo: Y (North) + Left Trigger
-        if (isMod && buttons.lt && !this.lastButtons.lt) {
+        // Undo: Y (North) + Left Trigger (disabled during Story Solver level play)
+        if (!isGamePlaying && isMod && buttons.lt && !this.lastButtons.lt) {
             this.historyManager.undo().then(op => {
                 if (op) {
                     // Handle Navigation
@@ -87,8 +90,8 @@ export class OverviewMode {
             return;
         }
 
-        // Redo: Y (North) + Right Trigger
-        if (isMod && buttons.rt && !this.lastButtons.rt) {
+        // Redo: Y (North) + Right Trigger (disabled during Story Solver level play)
+        if (!isGamePlaying && isMod && buttons.rt && !this.lastButtons.rt) {
             this.historyManager.redo().then(op => {
                 if (op) {
                     if (op.navigateTo && op.navigateTo.mode === 'OVERVIEW') {
@@ -136,48 +139,61 @@ export class OverviewMode {
             }
         }
 
-        // 3. Enter Part (A / South)
+        // 3. Enter Part / Play Level (A / South)
         if (buttons.south && !this.lastButtons.south) {
-            const part = this.bookManager.getPart(this.cursor.x, this.cursor.y);
-            if (!part) {
-                this.bookManager.createPart(this.cursor.x, this.cursor.y);
-                this.historyManager.push({
-                    type: 'ADD_PART',
-                    partKey: `${this.cursor.x},${this.cursor.y}`,
-                    data: { x: this.cursor.x, y: this.cursor.y }
-                });
-                this.syncView(); // Update UI to show new part
-            }
-
-            // Select and Focus
-            this.bookManager.selectPart(this.cursor.x, this.cursor.y);
-            // We use FocusManager instead of dispatching global event, 
-            // OR dispatch request-editor-focus if main handles it.
-            // Plan: Delegate to FocusManager if possible, or trigger callback?
-            // Existing logic dispatch event. Let's replicate or improve.
-            // Main.js listens to event. Let's start with event.
-            window.dispatchEvent(new CustomEvent('request-editor-focus'));
-        }
-
-        // 4. Delete Part (X / West) - Hold
-        if (buttons.west) {
-            if (!this.holdStartTime) this.holdStartTime = now;
-            if (now - this.holdStartTime > 1000 && !this.deleteTriggered) {
+            if (isGameBrowser) {
+                this.storySolver.handleOverviewSouthInBrowser(this.cursor.x, this.cursor.y);
+            } else if (isGamePlaying) {
                 const part = this.bookManager.getPart(this.cursor.x, this.cursor.y);
                 if (part) {
-                    this.bookManager.deletePart(this.cursor.x, this.cursor.y);
+                    this.bookManager.selectPart(this.cursor.x, this.cursor.y);
+                    window.dispatchEvent(new CustomEvent('request-editor-focus'));
+                } else {
+                    window.dispatchEvent(new CustomEvent('request-notification', { detail: 'No story part at this cell' }));
+                }
+            } else {
+                const part = this.bookManager.getPart(this.cursor.x, this.cursor.y);
+                if (!part) {
+                    this.bookManager.createPart(this.cursor.x, this.cursor.y);
                     this.historyManager.push({
-                        type: 'DELETE_PART',
+                        type: 'ADD_PART',
                         partKey: `${this.cursor.x},${this.cursor.y}`,
-                        data: {
-                            x: this.cursor.x,
-                            y: this.cursor.y,
-                            content: part.content,
-                            name: part.name
-                        }
+                        data: { x: this.cursor.x, y: this.cursor.y }
                     });
-                    this.deleteTriggered = true;
-                    this.syncView();
+                    this.syncView(); // Update UI to show new part
+                }
+
+                // Select and Focus
+                this.bookManager.selectPart(this.cursor.x, this.cursor.y);
+                window.dispatchEvent(new CustomEvent('request-editor-focus'));
+            }
+        }
+
+        // 4. Delete Part / Edit Level (X / West) - Hold
+        if (buttons.west && !isGamePlaying) {
+            if (!this.holdStartTime) this.holdStartTime = now;
+            if (now - this.holdStartTime > 1000 && !this.deleteTriggered) {
+                if (isGameBrowser) {
+                    if (this.storySolver.handleOverviewWestHoldInBrowser(this.cursor.x, this.cursor.y)) {
+                        this.deleteTriggered = true;
+                    }
+                } else {
+                    const part = this.bookManager.getPart(this.cursor.x, this.cursor.y);
+                    if (part) {
+                        this.bookManager.deletePart(this.cursor.x, this.cursor.y);
+                        this.historyManager.push({
+                            type: 'DELETE_PART',
+                            partKey: `${this.cursor.x},${this.cursor.y}`,
+                            data: {
+                                x: this.cursor.x,
+                                y: this.cursor.y,
+                                content: part.content,
+                                name: part.name
+                            }
+                        });
+                        this.deleteTriggered = true;
+                        this.syncView();
+                    }
                 }
             }
         } else {
@@ -185,8 +201,7 @@ export class OverviewMode {
             this.deleteTriggered = false;
         }
 
-        // 5. Rename (Y / North) - Release
-        // Logic: specific Rename trigger on RELEASE if no jump occurred?
+        // 5. Rename (Y / North) - Release (disabled during Story Solver level play)
         if (buttons.north && !this.lastButtons.north) {
             this.modUsedForNav = false;
         }
@@ -196,7 +211,7 @@ export class OverviewMode {
         if (!buttons.north && this.lastButtons.north && !this.modUsedForNav) {
             if (this.ignoreNextRename) {
                 this.ignoreNextRename = false;
-            } else {
+            } else if (!isGamePlaying) {
                 const part = this.bookManager.getPart(this.cursor.x, this.cursor.y);
                 if (part) {
                     window.dispatchEvent(new CustomEvent('request-rename', {
@@ -206,11 +221,15 @@ export class OverviewMode {
             }
         }
 
-        // 6. Citation Insert (B / East)
+        // 6. Citation Insert / Level Submit (B / East)
         if (buttons.east && !this.lastButtons.east && !buttons.north) {
-            window.dispatchEvent(new CustomEvent('request-citation-insert', {
-                detail: { x: this.cursor.x, y: this.cursor.y }
-            }));
+            if (isGameBrowser) {
+                this.storySolver.openSubmitModal(this.cursor.x, this.cursor.y, input);
+            } else {
+                window.dispatchEvent(new CustomEvent('request-citation-insert', {
+                    detail: { x: this.cursor.x, y: this.cursor.y }
+                }));
+            }
         }
 
         this.lastButtons = { ...buttons, dpad: { ...dpad } };

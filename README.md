@@ -14,8 +14,9 @@ A gamepad-only [Kalob](https://kalob-lang.github.io) text editor designed for ef
   - **Overview**: Grid-based navigation of document parts.
   - **Visual Select**: Precise text selection and manipulation.
   - **Search Menu & Finding**: Top-left interactive search field for forward/reverse part and book searches with persistent queries and Visual Select integration.
+  - **Games Menu & Story Solver**: Built-in puzzle game where linear stories with `[answer|clue]` blanks are knotted via the Backbite algorithm over occupied grid cells for orthogonal or diagonal linking.
   - **Spellcheck Menu & Checking**: Segment-level Kalob spellchecking powered by `kalob-spell`, with custom `ignore_words` / `add_words` lists and interactive error navigation.
-  - **Gutter**: Bottom bar for file management, search, settings, spellchecking, and gamepad configuration.
+  - **Gutter**: Bottom bar for file management, games, search, settings, spellchecking, and gamepad configuration.
 - **Persistence**: Auto-saves content and settings to LocalStorage.
 - **Undo/Redo**: Robust history system saved to SessionStorage.
 - **Citations**: Atomic citation tags `{{cite:x,y}}` with jump navigation support.
@@ -117,6 +118,25 @@ Hold both **LT + RT** to access the `PUNCTUATION` layers defined by the active w
   - **South (A)**: Exit `FINDING` mode and enter `EDITOR` mode immediately at the target match location.
   - **Start**: Exit `FINDING` mode and return to `SEARCH_MENU`.
 
+### Games Menu & Story Solver (`GAME_MENU`)
+- **Open**: Click the space-awesome icon (`fa-brands fa-space-awesome`) to the left of the gamepad icon in the bottom bar (turns blue while a game is active).
+- **Settings**:
+  - **Connections**: `Orthogonal Only` (4 neighbors) vs `Orthogonal & Diagonal` (8 neighbors).
+  - **Blanks**: Ghost text display inside fill-in-the-blanks (`Answer`, `Clue`, or `Empty`).
+  - **Play Story Solver / Exit Level**: Opens the Level Browser (`Play Story Solver`), or exits an active level back to the Level Browser (`Exit Level`).
+- **Level Browser (`OVERVIEW`)**:
+  - Levels use simple text syntax: part name on line 1, body below, `[answer|clue]` fill-in-the-blanks, and `---` on its own line between parts.
+  - **South (A)**: Play an existing level, or open an empty cell in standard Editor Mode to author a new level.
+  - **West (X) Hold**: Open an existing level in Editor Mode to edit it instead of deleting.
+  - **East (B)**: Submit the selected level to GitHub (`kalob-lang/chwktela`) as a pre-filled Issue ticket or web PR edit.
+  - **Badges**: Lower-left silver `+` (`fa-plus`) after beating in Orthogonal Only mode; gold `*` (`fa-asterisk`) after beating in Orthogonal & Diagonal mode.
+- **Level Player (`OVERVIEW` & `EDITOR`)**:
+  - Splits levels on `---` and scrambles them into a gapless Hamiltonian knot over exact `N` occupied cells via Backbite (supporting primes like 7, 11, 13).
+  - In `OVERVIEW`, arriving/leaving citations render as glowing blue lines with animated start-to-finish pulses regardless of correctness; delete and rename controls are disabled.
+  - In `OVERVIEW`, `fa-square-share-nodes` next to the spellcheck icon turns red (`0` correct) &rarr; yellow (with count badge) &rarr; green (all citations correct). In both `OVERVIEW` and `EDITOR`, the spellcheck icon counts empty/incorrect/misspelled blanks and turns green when all blanks are solved.
+  - In `EDITOR`, only citation slots (`citation-arriving`, `citation-leaving`) and fill-in-the-blank slots are editable; D-Pad jumps between them in order. Press **Select** on a citation slot to cite an allowed neighbor in `OVERVIEW` with **B** (which automatically syncs the reciprocal arriving/leaving citation on the partner part), **LB** / **X** on a citation slot to clear the connection on both parts, **Y+B** to follow a citation, and **Select + D-Pad** to switch adjacent parts.
+  - Completing all connections and blanks zooms out in `OVERVIEW`, plays a sparkly pulse across the solved path, and displays elapsed time and total mistakes.
+
 ### Spellcheck (`SPELLCHECK_MENU` & `CHECKING` Modes)
 - **Enable**: Toggle **Spellcheck** in Settings. When enabled, the Check Mode icon (`fa-circle-check` / `fa-circle-exclamation`) appears next to the Case Mode icon in the bottom bar (with a lower-right error count badge in Editor Mode).
 - **Script Conversion (`src/scripts/`)**: Non-Latin writing systems (such as **Abugida**) are converted back to Latin before spellchecking while preserving exact character-span offsets for error highlighting and replacements, and correction suggestions in the dropdown are converted back to the active script before display/application.
@@ -193,7 +213,7 @@ You can define custom input mappings by creating a `.json` file in `src/mappings
 - **RIGHT_TRIGGER**: Character map for the right stick when right trigger is held.
 - **PUNCTUATION**: An array of `{ LEFT, RIGHT }` character map layers (or a single object) used when both triggers are held. While holding both triggers, clicking **Y** rotates through the layers (wrapping back to the first layer).
 
-> **Combining-Mark Mappings**: Whenever a mapping entry contains two glyphs where one is a normal glyph and the other is a combining mark (such as `◌̲` or `ı̂`), triggering it enters the full 2-codepoint string when there is no preceding letter, and enters only the combining mark when a preceding letter (including a letter that already has combining marks) immediately precedes the cursor — unless `"CASE_MODE": "break"` is active (`caseMode` `1` or `2`).
+> **Combining-Mark Mappings**: Whenever a mapping entry contains two glyphs where one is a normal glyph and the other is a combining mark (such as `◌̱` or `ı̂`), triggering it enters the full 2-codepoint string when there is no preceding letter, and enters only the combining mark when a preceding letter (including a letter that already has combining marks) immediately precedes the cursor — unless `"CASE_MODE": "break"` is active (`caseMode` `1` or `2`).
 
 ### Script Converters for Spellchecking (`src/scripts/`)
 
@@ -208,7 +228,7 @@ Spellchecking and `kalob-spell` operate on Latin Kalob lexemes. Whenever you add
 
 #### Built-in `Abugida` Converter (`src/scripts/AbugidaScript.js`)
 - **Latin → Abugida (`convertToAbugida` / `convertToCypher` / `convertChunk`)**: Uses the sequential cypher and combining vowel diacritic maps (`cypherMap`, `vowelDiac`), inserting onset anchor `ı` for vowel-initial syllables and applying the `:` shortcut for onset `u` (`ı\u0308` → `:`).
-- **Abugida → Latin (`convertFromAbugida` / `decodeCypher` / `convertFromAbugidaWithMap`)**: NFD-normalizes clusters so aspiration marks (`U+0331` / `U+0332`) precede vowel diacritics, expands `:` to `u`, merges onset-anchored vowels (`ı` + diacritic), unwraps quotes (`« ... »` / `｢ ... ｣`) and noun delimiters (`⟨ ... ⟩`), leaves untransliterated uppercase proper nouns and `{{cite:x,y}}` tags intact, and preserves original UTF-16 character spans.
+- **Abugida → Latin (`convertFromAbugida` / `decodeCypher` / `convertFromAbugidaWithMap`)**: NFD-normalizes clusters so aspiration marks (`U+0331`) precede vowel diacritics, expands `:` to `u`, merges onset-anchored vowels (`ı` + diacritic), unwraps quotes (`« ... »` / `｢ ... ｣`) and noun delimiters (`⟨ ... ⟩`), leaves untransliterated uppercase proper nouns and `{{cite:x,y}}` tags intact, and preserves original UTF-16 character spans.
 
 ## Roadmap
 
@@ -217,6 +237,8 @@ Spellchecking and `kalob-spell` operate on Latin Kalob lexemes. Whenever you add
 - [x] Add a joystick layer for symbols/numbers
 - [x] New Modes: SPELLCHECK_MENU, CHECKING
 - [x] New Modes: SEARCH_MENU, FINDING
+- [x] New Modes: GAME_MENU, STORY_SOLVER
+- [ ] New Modes: OPENING_CRAWLER
 - [ ] Allow parts to be external links to websites that load in an iframe
 
 ## License

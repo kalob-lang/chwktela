@@ -73,11 +73,13 @@ export class SubMenu {
         // Actions
         // Cancel: Start (or B if we wanted, but User explicitly removed B)
         if ((input.buttons.start && !this.lastButtons?.start)) {
+            this.lastInput = input;
             this.close();
         }
 
         // Confirm: A (South) OR sometimes Right/Left depending on interaction, but usually A.
         if (input.buttons.south && !this.lastButtons?.south) {
+            this.lastInput = input;
             this.onConfirm(this.options[this.selectedIndex]);
         }
 

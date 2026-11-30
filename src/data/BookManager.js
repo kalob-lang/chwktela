@@ -15,6 +15,28 @@ export class BookManager {
         // Runtime state for Sticky Column navigation (Goal Column)
         // Clears on reload (RAM only), satisfying requirement.
         this.desiredColumns = new Map();
+        this.suspendStorageSave = false;
+        this.onMutation = null;
+    }
+
+    createSnapshot() {
+        return {
+            book: JSON.parse(JSON.stringify(this.book || {})),
+            currentPartKey: this.currentPartKey,
+            filename: this.filename,
+            bookName: this.bookName,
+            metadata: { ...(this.metadata || {}) },
+        };
+    }
+
+    restoreSnapshot(snapshot) {
+        if (!snapshot) return;
+        this.book = JSON.parse(JSON.stringify(snapshot.book || {}));
+        this.currentPartKey = snapshot.currentPartKey || '0,0';
+        this.filename = snapshot.filename || 'untitled.htz';
+        this.bookName = snapshot.bookName || 'Untitled Book';
+        this.metadata = { ...(snapshot.metadata || { writingSystem: 'Latin', font: 'Courier New' }) };
+        this.desiredColumns.clear();
     }
 
     setDesiredColumn(col) {
@@ -190,6 +212,8 @@ export class BookManager {
 
     // Persistence
     saveToStorage() {
+        this.onMutation?.();
+        if (this.suspendStorageSave) return;
         if (this.saveTimeout) clearTimeout(this.saveTimeout);
         this.saveTimeout = setTimeout(async () => {
             try {

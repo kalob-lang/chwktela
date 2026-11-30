@@ -53,6 +53,10 @@ export class GridOverview {
         this.settingsManager = settingsManager;
     }
 
+    setGameDependencies(storySolver) {
+        this.storySolver = storySolver;
+    }
+
     setZoom(level) {
         this.zoomLevel = level;
     }
@@ -129,9 +133,77 @@ export class GridOverview {
         this.updateView(true);
     }
 
+    _renderGameConnectionsSvg(edges) {
+        if (!edges || edges.length === 0 || typeof document === 'undefined') return null;
+
+        const svgNs = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNs, 'svg');
+        svg.setAttribute('class', 'story-connections-svg');
+        svg.setAttribute('aria-hidden', 'true');
+
+        const defs = document.createElementNS(svgNs, 'defs');
+        const marker = document.createElementNS(svgNs, 'marker');
+        marker.setAttribute('id', 'story-flow-arrow');
+        marker.setAttribute('viewBox', '0 0 10 10');
+        marker.setAttribute('refX', '8');
+        marker.setAttribute('refY', '5');
+        marker.setAttribute('markerWidth', '7');
+        marker.setAttribute('markerHeight', '7');
+        marker.setAttribute('orient', 'auto');
+
+        const arrowPath = document.createElementNS(svgNs, 'path');
+        arrowPath.setAttribute('d', 'M 0 1.5 L 9 5 L 0 8.5 z');
+        arrowPath.setAttribute('fill', '#38bdf8');
+        marker.appendChild(arrowPath);
+        defs.appendChild(marker);
+        svg.appendChild(defs);
+
+        for (const edge of edges) {
+            const x1 = edge.from.x * (this.PART_WIDTH + this.GAP);
+            const y1 = -edge.from.y * (this.PART_HEIGHT + this.GAP);
+            const x2 = edge.to.x * (this.PART_WIDTH + this.GAP);
+            const y2 = -edge.to.y * (this.PART_HEIGHT + this.GAP);
+
+            const pathData = `M ${x1} ${y1} L ${x2} ${y2}`;
+
+            const baseLine = document.createElementNS(svgNs, 'path');
+            baseLine.setAttribute('d', pathData);
+            baseLine.setAttribute('class', 'story-connection-line');
+            svg.appendChild(baseLine);
+
+            const pulseLine = document.createElementNS(svgNs, 'path');
+            pulseLine.setAttribute('d', pathData);
+            pulseLine.setAttribute('class', 'story-connection-pulse');
+            pulseLine.setAttribute('marker-end', 'url(#story-flow-arrow)');
+            svg.appendChild(pulseLine);
+
+            if (edge.sparkOrder !== undefined) {
+                const sparkLine = document.createElementNS(svgNs, 'path');
+                sparkLine.setAttribute('d', pathData);
+                sparkLine.setAttribute('class', 'story-connection-spark');
+                sparkLine.style.animationDelay = `${edge.sparkOrder * 0.14}s`;
+                svg.appendChild(sparkLine);
+            }
+        }
+
+        return svg;
+    }
+
     renderWorldContent() {
         if (!this.world) return;
         this.world.innerHTML = ''; // Re-render approach (Simplest for state sync)
+
+        const isGamePlaying = Boolean(this.storySolver?.isPlaying?.());
+        const isGameBrowser = Boolean(this.storySolver?.isBrowsingOrAuthoring?.());
+        const validCiteNeighbors = isGamePlaying ? this.storySolver.getValidCiteNeighborKeys?.() : null;
+
+        if (isGamePlaying) {
+            const connStatus = this.storySolver.getConnectionsStatus();
+            const svg = this._renderGameConnectionsSvg(connStatus.edges);
+            if (svg) {
+                this.world.appendChild(svg);
+            }
+        }
 
         const range = Math.ceil(4 / this.zoomLevel); // Visible range increases when zoomed out
 
@@ -139,6 +211,7 @@ export class GridOverview {
             for (let oy = -range; oy <= range; oy++) {
                 const gx = this.cursor.x + ox;
                 const gy = this.cursor.y + oy;
+                const key = `${gx},${gy}`;
 
                 // Position relative to World Origin (0,0 is at logical cursor 0,0)
                 const px = gx * (this.PART_WIDTH + this.GAP);
@@ -163,6 +236,10 @@ export class GridOverview {
                     el.classList.add('link-target');
                 }
 
+                if (isGamePlaying && validCiteNeighbors && validCiteNeighbors.has(key)) {
+                    el.classList.add('valid-cite-neighbor');
+                }
+
                 el.style.left = `${px}px`;
                 el.style.top = `${py}px`;
                 el.style.marginLeft = `-${this.PART_WIDTH / 2}px`; // Center anchor
@@ -170,12 +247,25 @@ export class GridOverview {
 
                 if (part) {
                     const spellcheckEnabled = Boolean(this.settingsManager?.config?.spellcheck);
-                    const errorCount = (spellcheckEnabled && this.spellChecker)
-                        ? this.spellChecker.checkText(part.content || '').length
-                        : 0;
+                    let errorCount = 0;
+                    if (isGamePlaying) {
+                        errorCount = this.storySolver.countPartBlankErrors(key);
+                    } else if (!isGameBrowser && spellcheckEnabled && this.spellChecker) {
+                        errorCount = this.spellChecker.checkText(part.content || '').length;
+                    }
 
                     if (errorCount > 0) {
                         el.classList.add('has-spell-errors');
+                    }
+
+                    let gameBadgeHtml = '';
+                    if (isGameBrowser) {
+                        const prog = this.storySolver.getLevelProgress?.(key);
+                        if (prog?.diagonal) {
+                            gameBadgeHtml = '<div class="grid-game-badge grid-game-badge-gold" title="Solved in Orthogonal & Diagonal"><i class="fa-solid fa-asterisk"></i></div>';
+                        } else if (prog?.ortho) {
+                            gameBadgeHtml = '<div class="grid-game-badge grid-game-badge-silver" title="Solved in Orthogonal Only"><i class="fa-solid fa-plus"></i></div>';
+                        }
                     }
 
                     const escapeHtml = (str) => str
@@ -186,11 +276,12 @@ export class GridOverview {
                     el.innerHTML = `
                         <div class="grid-part-thumb">${escapeHtml((part.content || "").substring(0, 100))}</div>
                         <div class="grid-part-name">${escapeHtml(part.name || "")}</div>
+                        ${gameBadgeHtml}
                         ${errorCount > 0 ? `<div class="grid-error-badge">${errorCount}</div>` : ''}
                     `;
                 } else {
-                    el.className += ' grid-empty-slot';
-                    el.innerHTML = '<div style="font-size: 2rem; color:#333;">+</div>';
+                    el.className += isGamePlaying ? ' grid-empty-slot game-empty-cell' : ' grid-empty-slot';
+                    el.innerHTML = isGamePlaying ? '' : '<div style="font-size: 2rem; color:#333;">+</div>';
                 }
 
                 this.world.appendChild(el);

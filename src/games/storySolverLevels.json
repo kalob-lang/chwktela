@@ -1,0 +1,24 @@
+{
+  "bookName": "Story Solver Levels",
+  "metadata": {
+    "writingSystem": "Latin",
+    "font": "Courier New"
+  },
+  "parts": {
+    "0,0": {
+      "name": "Merjh Mornazej",
+      "cursor": 0,
+      "content": "1. Mornustard\n[me|I] trazo id mornustard [in|INSIDE] korjh kalmej.\n---\n2. Spaz\nib rod, [le|HE/SHE/THEY] sperzo [ki|WITH] an qangukyol tyobej.\n---\n3. Krozing\n[ne|WE] ku merjho ij strim shywzoj.\n---\n4. Poz\n[cho|THERE IS] shad ojh phregedh khogej.\n---\n5. Phaming\nim taguphin, slam plebho [pli|AT THE HOUSE OF] ne."
+    },
+    "1,0": {
+      "name": "Yed Qangukyolu",
+      "cursor": 0,
+      "content": "Parjh 1-- Nadh\nim taguphin, [me|I] kalgo yed qangukyolu nu stardej.\n---\nParjh 2-- Legdig\nom phoguyerd, [de|THOU] sezo [an|A] srabharjh qangusrajhoj.\n---\nParjh 4-- Phwnidh Qangusrajhvd\n[chi|HERE IS] an phog stebej srabhoj in pranz.\n---\nParjh 4-- Pord\ntvbh qangukyolu khengo [ij|IN FRONT OF] pord phedhajhej.\n---\nParjh 5-- Plomon\nthrez pre qango iz qenu slwmboj.\n---\nParjh 6-- Tabupazvb\n[ne|WE] sezo qang kobuphinej [lo|TOWARDS] kromupling stonajhej.\n---\nParjh 7-- Swzdwmb\nkyorzh aj yed plomo [ki|WITH] tyobvd chinazej."
+    },
+    "2,0": {
+      "name": "Cephwn Legukodu",
+      "cursor": 0,
+      "content": "krog 1 Libh\n[me|I] krogo sternezh [ci|DURING] mizd phrezgej.\n---\nkrog 2 Kherbon\nlegukodu ligzo thro kherb mornushobej [iz|AROUND] mondig.\n---\nkrog 3 Qezd\n[ka|WHO] thu merjho ag mondigutab ij mornustard?\n---\nkrog 4 Kod\n[an|A] ston shabej pozo [ib|ON] \n---\nkrog 5 Kadhvd\noj strimig, [le|HE/SHE] manutrongo om kozd.\n---\nkrog 6 Parjhukibhozh\nne parjhukibho [ca|A LITTLE] kren [ki|WITH] sorzuphan.\n---\nkrog 7 Sheng\nskezh [ne|WE] rambo pazezh skwdu lo tab.\n---\nkrog 8 Qhind\nqhind sharbej singo [ijh|AGAINST] monduyan slabustonajhej khogej.\n---\nkrog 9 Sin\nojh mondutab, zhe svbho an teb silbhej ti strim.\n---\nkrog 10 Cend\nled lido nea krogu [ibh|BELOW] srinjhedhu karbej.\n---\nkrog 11 Phoging\nsozh, ne pozo [in|INSIDE] chembwmb cargej."
+    }
+  }
+}

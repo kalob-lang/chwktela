@@ -45,7 +45,7 @@ function triggerPendingLeftRelease(engine, rawChar) {
 
 describe('Combining mark mapping helpers', () => {
     it('extracts the combining mark from 2-glyph glyph+mark pairs', () => {
-        expect(extractCombiningMarkPair('◌̲')).toBe('\u0332');
+        expect(extractCombiningMarkPair('◌̱')).toBe('\u0331');
         expect(extractCombiningMarkPair('ı̂')).toBe('\u0302');
         expect(extractCombiningMarkPair('ı̇')).toBe('\u0307');
         expect(extractCombiningMarkPair('̂ı')).toBe('\u0302');
@@ -55,7 +55,7 @@ describe('Combining mark mapping helpers', () => {
         expect(extractCombiningMarkPair('c')).toBeNull();
         expect(extractCombiningMarkPair(':')).toBeNull();
         expect(extractCombiningMarkPair('ch')).toBeNull();
-        expect(extractCombiningMarkPair('\u0302\u0332')).toBeNull();
+        expect(extractCombiningMarkPair('\u0302\u0331')).toBeNull();
         expect(extractCombiningMarkPair('')).toBeNull();
     });
 
@@ -66,11 +66,11 @@ describe('Combining mark mapping helpers', () => {
         expect(hasPrecedingLetter('c\n')).toBe(false);
         expect(hasPrecedingLetter('c.')).toBe(false);
         expect(hasPrecedingLetter('1')).toBe(false);
-        expect(hasPrecedingLetter('◌̲')).toBe(false);
+        expect(hasPrecedingLetter('◌̱')).toBe(false);
         expect(hasPrecedingLetter('{{cite:1,1}}')).toBe(false);
 
         expect(hasPrecedingLetter('c')).toBe(true);
-        expect(hasPrecedingLetter('c̲')).toBe(true);
+        expect(hasPrecedingLetter('c̱')).toBe(true);
         expect(hasPrecedingLetter('ẽ̱')).toBe(true);
         expect(hasPrecedingLetter('ı̂')).toBe(true);
     });
@@ -86,8 +86,8 @@ describe('TypingEngine combining mark entry', () => {
 
     it('enters full text when buffer is empty or after non-letter characters', () => {
         engine.reset('');
-        triggerPendingLeftRelease(engine, '◌̲');
-        expect(engine.getBufferText()).toBe('◌̲');
+        triggerPendingLeftRelease(engine, '◌̱');
+        expect(engine.getBufferText()).toBe('◌̱');
 
         engine.reset('c ');
         triggerPendingLeftRelease(engine, 'ı̂');
@@ -100,12 +100,12 @@ describe('TypingEngine combining mark entry', () => {
 
     it('enters only the combining mark when preceded by a letter', () => {
         engine.reset('c');
-        triggerPendingLeftRelease(engine, '◌̲');
-        expect(engine.getBufferText()).toBe('c\u0332');
+        triggerPendingLeftRelease(engine, '◌̱');
+        expect(engine.getBufferText()).toBe('c\u0331');
 
         // Stacking a vowel diacritic onto a consonant that already has a combining mark
         triggerPendingLeftRelease(engine, 'ı̇');
-        expect(engine.getBufferText()).toBe('c\u0332\u0307');
+        expect(engine.getBufferText()).toBe('c\u0331\u0307');
     });
 
     it('respects cursor position in the middle of text', () => {
@@ -182,8 +182,8 @@ describe('CASE_MODE behavior ("upper" vs "break")', () => {
 
         triggerPendingLeftRelease(engine, 'ı̂');
         triggerPendingLeftRelease(engine, 'ı̀');
-        triggerPendingLeftRelease(engine, '◌̲');
-        expect(engine.getBufferText()).toBe('cı̂ı̀◌̲');
+        triggerPendingLeftRelease(engine, '◌̱');
+        expect(engine.getBufferText()).toBe('cı̂ı̀◌̱');
         expect(engine.state.caseMode).toBe(2);
     });
 
@@ -274,9 +274,9 @@ describe('EditorMode combining mark integration', () => {
         expect(part.content).toBe('c\u0302 q');
         expect(part.cursor).toBe(2);
 
-        // Now move cursor after the space ("ĉ |q", index 3) and enter '◌̲'
+        // Now move cursor after the space ("ĉ |q", index 3) and enter '◌̱'
         part.cursor = 3;
-        engine.state.pendingChar = '◌̲';
+        engine.state.pendingChar = '◌̱';
         engine.state.lastInput = {
             sticks: { left: { active: true, sector: 'NORTH' }, right: { active: false } },
             buttons: { dpad: {} },
@@ -288,7 +288,7 @@ describe('EditorMode combining mark integration', () => {
         };
 
         editorMode.handleInput(frameInput, makeEmptyGamepad());
-        expect(part.content).toBe('c\u0302 ◌̲q');
+        expect(part.content).toBe('c\u0302 ◌̱q');
         expect(part.cursor).toBe(5);
     });
 });
