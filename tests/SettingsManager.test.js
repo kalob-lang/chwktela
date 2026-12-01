@@ -98,4 +98,8 @@ describe('SettingsManager', () => {
         settingsManager.adjustRange(option, 1); // 1.1 (should clamp)
         expect(settingsManager.config.deadzone).toBe(1.0);
     });
+
+    it('does not include Developer Mode option (moved to DebugMenu)', () => {
+        expect(settingsManager.options.some((opt) => opt.key === 'debug')).toBe(false);
+    });
 });

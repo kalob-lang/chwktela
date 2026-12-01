@@ -32,7 +32,7 @@ export class InputDebugOverlay {
     render(gp) {
         if (!this.visible) return;
 
-        let text = "--- INPUT DEBUG (Settings > Dev Mode) ---\n";
+        let text = "--- INPUT DEBUG (Debug Menu > Dev Mode) ---\n";
 
         if (!gp) {
             // Should not happen via frame event usually, unless null emitted

@@ -1,10 +1,12 @@
 import { ControllerMappings } from './ControllerMappings.js';
+import { logger } from '../utils/DebugLogger.js';
 
 export class InputMapper {
     constructor() {
         this.DEADZONE = 0.5;
         this.TRIGGER_THRESHOLD = 0.1;
         this.mappings = new ControllerMappings();
+        this._loggedMappings = new Map();
     }
 
     /**
@@ -13,6 +15,20 @@ export class InputMapper {
      */
     map(gamepad) {
         if (!gamepad) return null;
+
+        const desc = this.mappings.getMappingDescription(gamepad);
+        const slotKey = gamepad.index ?? 'unknown';
+        const signature = `${gamepad.id || ''}|${gamepad.mapping || ''}|${desc.key}|${desc.source}`;
+        if (this._loggedMappings.get(slotKey) !== signature) {
+            this._loggedMappings.set(slotKey, signature);
+            if (gamepad.id) {
+                logger.log('GAMEPAD', `Mapping resolved for [${slotKey}] ${gamepad.id}`, {
+                    browserMapping: gamepad.mapping || 'none',
+                    matchedKey: desc.key,
+                    source: desc.source
+                });
+            }
+        }
 
         const indices = this.mappings.getIndices(gamepad) || this.getDefaultIndices(gamepad);
 

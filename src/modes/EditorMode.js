@@ -548,6 +548,7 @@ export class EditorMode extends TextEntryMode {
 
                 this.renderer.render(part, this.selectionAnchor);
                 this.visualizer.update(frameInput, state.mode, this.typingEngine.mappings, this.typingEngine.state.punctuationLayer);
+                this.gamepadManager.lastButtons = { ...frameInput.buttons };
                 // break equivalent (return from fn)
                 return;
             }

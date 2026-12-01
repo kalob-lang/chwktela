@@ -24,6 +24,7 @@ export class InputRouter {
             spellcheckMenu,
             searchMenu,
             gameMenu,
+            debugMenu,
             storySolver,
             helpManager,
             gridOverview,
@@ -67,6 +68,7 @@ export class InputRouter {
                 else if (focusManager.mode === 'SPELLCHECK_MENU') spellcheckMenu?.toggle?.();
                 else if (focusManager.mode === 'SEARCH_MENU') searchMenu?.toggle?.();
                 else if (focusManager.mode === 'GAME_MENU') gameMenu?.toggle?.();
+                else if (focusManager.mode === 'DEBUG_MENU') debugMenu?.close?.();
                 else if (focusManager.mode === 'GAME_MODAL') {
                     storySolver?.levelSubmitModal?.close?.();
                     storySolver?.storyCompleteModal?.close?.();
@@ -192,6 +194,10 @@ export class InputRouter {
 
             case 'GAME_MENU':
                 gameMenu?.handleInput(frameInput);
+                break;
+
+            case 'DEBUG_MENU':
+                debugMenu?.handleInput(frameInput);
                 break;
 
             case 'GAME_MODAL':

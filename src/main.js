@@ -29,6 +29,7 @@ import { CheckingMode } from './modes/CheckingMode.js';
 import { SearchMenu } from './ui/SearchMenu.js';
 import { FindingMode } from './modes/FindingMode.js';
 import { GameMenu } from './ui/GameMenu.js';
+import { DebugMenu } from './ui/DebugMenu.js';
 import { LevelSubmitModal } from './ui/LevelSubmitModal.js';
 import { StoryCompleteModal } from './ui/StoryCompleteModal.js';
 import { StorySolverGame } from './games/StorySolverGame.js';
@@ -74,7 +75,7 @@ document.querySelector('#app').innerHTML = `
         <div id="check-mode-btn" class="settings-trigger check-mode-indicator" title="Spellcheck Menu" style="display: none;"><i class="fa-solid fa-circle-check"></i></div>
         <div id="game-connections-indicator" class="settings-trigger game-connections-indicator" title="Story Connections" style="display: none;"><i class="fa-solid fa-square-share-nodes"></i></div>
         <div class="header-actions">
-            <div id="export-logs-btn" class="settings-trigger" title="Export Debug Logs"><i class="fa-solid fa-file-export"></i></div>
+            <div id="export-logs-btn" class="settings-trigger" title="Debug Menu"><i class="fa-solid fa-bug"></i></div>
             <div id="game-menu-btn" class="settings-trigger" title="Games"><i class="fa-brands fa-space-awesome"></i></div>
             <div id="gamepad-btn" class="settings-trigger" title="Controller Info"><i class="fa-solid fa-gamepad"></i></div>
             <div id="settings-btn" class="settings-trigger"><i class="fa-solid fa-gear"></i></div>
@@ -131,15 +132,39 @@ const updateGamepadUI = (gp) => {
 };
 
 gamepadManager.on('active-change', (gp) => {
+  const mappingInfo = typingEngine.mapper.mappings.getMappingDescription(gp);
+  logger.log('GAMEPAD', `UI active gamepad -> [${gp.index}] ${gp.id}`, {
+    mappingInfo,
+    focusMode: focusManager.mode,
+    typingMode: typingEngine.state.mode,
+    pendingChar: typingEngine.state.pendingChar
+  });
   updateGamepadUI(gp);
 });
 
-window.addEventListener("gamepadconnected", (e) => {
-  updateGamepadUI(e.gamepad);
+gamepadManager.on('connect', (gp) => {
+  const mappingInfo = typingEngine.mapper.mappings.getMappingDescription(gp);
+  logger.log('GAMEPAD', `UI connect event [${gp.index}] ${gp.id}`, {
+    isActive: gamepadManager.activeGamepadIndex === gp.index,
+    mappingInfo
+  });
 });
 
-window.addEventListener("gamepaddisconnected", (e) => {
-  if (Object.keys(gamepadManager.controllers).length === 0) {
+gamepadManager.on('disconnect', (gp) => {
+  const remainingCount = Object.keys(gamepadManager.controllers).length;
+  logger.log('GAMEPAD', `UI disconnect event [${gp.index}] ${gp.id}`, {
+    remainingCount,
+    focusMode: focusManager.mode,
+    typingMode: typingEngine.state.mode,
+    pendingChar: typingEngine.state.pendingChar
+  });
+  if (remainingCount === 0) {
+    if (typingEngine.state.lastInput) {
+      typingEngine.state.lastInput = {
+        ...typingEngine.state.lastInput,
+        buttons: { dpad: {} }
+      };
+    }
     const btn = document.getElementById('gamepad-btn');
     if (btn) {
       btn.classList.add('shake', 'status-warning');
@@ -152,8 +177,10 @@ window.addEventListener("gamepaddisconnected", (e) => {
 // Initial State Check
 setTimeout(() => {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  const hasAnyConnected = Array.from(gps || []).some((g) => g && g.connected);
+  const activeGp = gamepadManager.getActiveGamepad();
   const btn = document.getElementById('gamepad-btn');
-  if (btn && (!gps[0] || !gps[0].connected)) {
+  if (btn && !activeGp && !hasAnyConnected) {
     btn.classList.add('shake', 'status-warning');
     showNotification("No game controller connected", 5000);
   }
@@ -191,6 +218,7 @@ const overviewMode = new OverviewMode({
 const spellcheckMenu = new SpellcheckMenu();
 const searchMenu = new SearchMenu();
 const gameMenu = new GameMenu();
+const debugMenu = new DebugMenu({ settingsManager });
 const levelSubmitModal = new LevelSubmitModal();
 const storyCompleteModal = new StoryCompleteModal();
 let storySolver = null;
@@ -330,6 +358,21 @@ gameMenu.onClose = () => {
         gutterMode.syncInputState(mapped);
       }
     } catch (e) { console.warn("Failed to sync gutter input", e); }
+  }
+};
+debugMenu.onClose = () => {
+  if (focusManager.mode === 'DEBUG_MENU') {
+    const mode = focusManager.previousMode || 'EDITOR';
+    focusManager.setMode(mode);
+    if (mode === 'GUTTER') {
+      try {
+        const gp = gamepadManager.getActiveGamepad();
+        if (gp && typingEngine.mapper) {
+          const mapped = typingEngine.mapper.map(gp);
+          gutterMode.syncInputState(mapped);
+        }
+      } catch (e) { console.warn("Failed to sync gutter input", e); }
+    }
   }
 };
 levelSubmitModal.onClose = (lastInput = null) => {
@@ -525,6 +568,7 @@ const inputRouter = new InputRouter({
   spellcheckMenu,
   searchMenu,
   gameMenu,
+  debugMenu,
   storySolver,
   helpManager,
   gridOverview,
@@ -942,7 +986,14 @@ if (gearBtn) {
   const exportBtn = document.getElementById('export-logs-btn');
   if (exportBtn) {
     exportBtn.addEventListener('click', () => {
-      window.dispatchEvent(new CustomEvent('request-export-logs'));
+      if (debugMenu.isOpen) {
+        debugMenu.close();
+      } else {
+        const gp = gamepadManager.getActiveGamepad();
+        const currentInput = (gp && typingEngine.mapper) ? typingEngine.mapper.map(gp) : null;
+        debugMenu.open(currentInput);
+        focusManager.setMode('DEBUG_MENU');
+      }
     });
   }
 
@@ -1035,17 +1086,11 @@ settingsManager.onUpdate = (config) => {
   }
 
   if (exportBtn) {
-    console.log('[Settings] Toggling Export Button. Debug:', config.debug);
-    // Force inline style update
-    if (!config.debug) {
-      exportBtn.style.setProperty('display', 'none', 'important');
-    } else {
-      exportBtn.style.display = ''; // Reset to default (CSS handled)
-      // If CSS is hidden by default (it shouldn't be), this might fail.
-      // But user said it IS showing. So default is visible.
-    }
-  } else {
-    console.warn('[Settings] Export Button NOT found!');
+    exportBtn.style.display = '';
+  }
+
+  if (debugMenu?.isOpen) {
+    debugMenu.render();
   }
 
   if (dStatus) {
@@ -1111,20 +1156,6 @@ if (gamepadMenu && settingsManager) {
 }
 updateStatusText(focusManager.mode); // Ensure initial status text is shown
 updateCheckIndicator();
-
-
-// Handle Gamepad Connection
-// Handle Gamepad Connection
-window.addEventListener("gamepadconnected", (e) => {
-  const gp = e.gamepad;
-  gamepadManager.handleConnect(gp);
-  console.log(`Gamepad connected at index ${gp.index}: ${gp.id}.`);
-});
-
-window.addEventListener("gamepaddisconnected", (e) => {
-  gamepadManager.handleDisconnect(e.gamepad);
-  console.log("Gamepad disconnected.");
-});
 
 window.addEventListener('request-editor-focus', () => {
   focusManager.setMode('EDITOR');
@@ -1196,12 +1227,14 @@ const fallbackCopy = (text) => {
   }
 };
 
-window.addEventListener('request-export-logs', () => {
-  // Collect all logs: Console + History
+function buildCombinedDebugLogs() {
   const consoleLogs = logger.export();
   const historyLogs = historyManager.exportLogs();
+  return `=== CONSOLE LOGS ===\n${consoleLogs}\n\n=== HISTORY LOGS ===\n${historyLogs}`;
+}
 
-  const combined = `=== CONSOLE LOGS ===\n${consoleLogs}\n\n=== HISTORY LOGS ===\n${historyLogs}`;
+function exportDebugLogs() {
+  const combined = buildCombinedDebugLogs();
 
   // 1. Always log to console as backup
   console.log("--- DEBUG LOG EXPORT ---");
@@ -1222,7 +1255,48 @@ window.addEventListener('request-export-logs', () => {
 
   // 3. Download File (Original behavior)
   logger.download();
-});
+}
+
+debugMenu.onAction = (action) => {
+  if (action === 'copy_logs') {
+    exportDebugLogs();
+  } else if (action === 'submit_issue') {
+    const activeGp = gamepadManager.getActiveGamepad();
+    const connected = Object.values(gamepadManager.controllers).map((gp) => ({
+      index: gp.index,
+      id: gp.id,
+      mapping: gp.mapping || 'none',
+      connected: gp.connected,
+    }));
+    const issueUrl = debugMenu.buildIssueUrl({
+      loggerInstance: logger,
+      context: {
+        activeGamepad: activeGp
+          ? {
+              index: activeGp.index,
+              id: activeGp.id,
+              mapping: activeGp.mapping || 'none',
+            }
+          : null,
+        connectedGamepads: connected,
+        lockedIndex: gamepadManager.lockedIndex,
+        developerMode: Boolean(settingsManager.config.debug),
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      },
+    });
+
+    const combined = buildCombinedDebugLogs();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(combined).catch(() => {});
+    }
+    if (typeof window !== 'undefined' && window.open) {
+      window.open(issueUrl, '_blank', 'noopener,noreferrer');
+    }
+    showNotification('Opening GitHub issue ticket with recent devlogs');
+  }
+};
+
+window.addEventListener('request-export-logs', exportDebugLogs);
 
 window.addEventListener('request-citation-insert', (e) => {
   console.log("Main: Received request-citation-insert", e.detail);
@@ -1287,7 +1361,7 @@ window.addEventListener('request-citation-insert', (e) => {
 
     // Simpler: gamepadManager provides 'getGamepads()'.
     const gps = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = gps[gamepadManager.index] || gps[0];
+    const gp = gamepadManager.getActiveGamepad() || gps[0];
     if (gp) {
       typingEngine.resetInputState(gp);
     }

@@ -42,7 +42,10 @@ export class ControllerMappings {
         }
     }
 
-    findMapping(gamepad) {
+    resolveMappingMatch(gamepad) {
+        if (!gamepad || !gamepad.id) {
+            return { key: 'default', source: 'default-fallback', mapping: null };
+        }
         // Try to construct a layout-agnostic ID or match name
         const id = gamepad.id.toLowerCase();
 
@@ -52,22 +55,37 @@ export class ControllerMappings {
 
         if (vendorMatch && productMatch) {
             const key = `${vendorMatch[1]}-${productMatch[1]}`;
-            if (this.mappings[key]) return this.mappings[key];
+            if (this.mappings[key]) {
+                return { key, source: 'vendor-product', mapping: this.mappings[key] };
+            }
         }
 
         // 2. Name Match Fallback (e.g. "8BitDo Pro 2" without standard vendor ID string)
         if (id.includes('8bitdo') || id.includes('pro 2') || id.includes('pro 3')) {
             // Check if we have a generic '8bitdo' mapping, or reuse the '2dc8-6009' one
             // We'll return the one we know works for verified 8BitDo users
-            return this.mappings['2dc8-6009'];
+            return { key: '2dc8-6009', source: 'name-fallback', mapping: this.mappings['2dc8-6009'] };
         }
 
         // 3. Fallback to generic user-custom if exists
         if (this.mappings['user-custom']) {
-            return this.mappings['user-custom'];
+            return { key: 'user-custom', source: 'user-custom', mapping: this.mappings['user-custom'] };
         }
 
-        return null;
+        return {
+            key: 'default',
+            source: gamepad.mapping === 'standard' ? 'browser-standard' : 'default-fallback',
+            mapping: null
+        };
+    }
+
+    getMappingDescription(gamepad) {
+        const { key, source } = this.resolveMappingMatch(gamepad);
+        return { key, source };
+    }
+
+    findMapping(gamepad) {
+        return this.resolveMappingMatch(gamepad).mapping;
     }
 
     parseMapping(str) {

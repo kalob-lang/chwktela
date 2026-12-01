@@ -11,7 +11,7 @@ export class FocusManager {
 
         // Only track previous mode if it's a "Major" mode
         // Don't track menus as history points
-        const transientModes = ['BOOK_MENU', 'SETTINGS_MENU', 'GAMEPAD_MENU', 'SPELLCHECK_MENU', 'SEARCH_MENU', 'GAME_MENU', 'GAME_MODAL', 'DIALOG_CONFIRM', 'WORD_LIST_EDIT'];
+        const transientModes = ['BOOK_MENU', 'SETTINGS_MENU', 'GAMEPAD_MENU', 'SPELLCHECK_MENU', 'SEARCH_MENU', 'GAME_MENU', 'DEBUG_MENU', 'GAME_MODAL', 'DIALOG_CONFIRM', 'WORD_LIST_EDIT'];
         if (!transientModes.includes(this.mode)) {
             this.previousMode = this.mode;
         }

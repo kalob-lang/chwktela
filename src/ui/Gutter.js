@@ -4,7 +4,7 @@ export class Gutter {
         this.config = config || {};
 
         // Define items (order matches UI)
-        // Search Mode | Check Mode (when enabled) | Export | Game | Gamepad | Settings | Help | Book Menu
+        // Search Mode | Check Mode (when enabled) | Debug Menu | Game | Gamepad | Settings | Help | Book Menu
         this.items = [
             'search-mode-btn',
             'check-mode-btn',
@@ -62,9 +62,6 @@ export class Gutter {
         if (el) {
             if (id === 'help-btn') {
                 window.dispatchEvent(new CustomEvent('request-help-toggle', { detail: { input } }));
-                el.click();
-            } else if (id === 'export-logs-btn') {
-                window.dispatchEvent(new CustomEvent('request-export-logs'));
                 el.click();
             } else {
                 el.click();
