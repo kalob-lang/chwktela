@@ -49,6 +49,8 @@ export class LevelSubmitModal extends SubMenu {
         const name = this.levelData?.name || 'New Story Solver Level';
         const key = this.levelData?.partKey || '0,0';
         const content = this.levelData?.content || '';
+        const writingSystem = this.levelData?.writingSystem || 'Latin';
+        const levelsFileName = this.levelData?.levelsFileName || 'storySolverLevels.json';
         const title = `[Story Solver Level] ${name}`;
         const jsonSnippet = JSON.stringify({
             [key]: {
@@ -62,6 +64,7 @@ export class LevelSubmitModal extends SubMenu {
             `### Story Solver Level Submission`,
             ``,
             `**Level Name:** ${name}`,
+            `**Writing System:** ${writingSystem}`,
             `**Suggested Coordinate:** \`${key}\``,
             ``,
             `#### Raw Level Syntax`,
@@ -69,7 +72,7 @@ export class LevelSubmitModal extends SubMenu {
             content,
             '```',
             ``,
-            `#### \`storySolverLevels.json\` Entry`,
+            `#### \`${levelsFileName}\` Entry`,
             '```json',
             jsonSnippet,
             '```',
@@ -79,7 +82,8 @@ export class LevelSubmitModal extends SubMenu {
     }
 
     buildPrUrl() {
-        return `${GITHUB_REPO_URL}/edit/main/src/games/storySolverLevels.json`;
+        const levelsFileName = this.levelData?.levelsFileName || 'storySolverLevels.json';
+        return `${GITHUB_REPO_URL}/edit/main/src/games/${levelsFileName}`;
     }
 
     open(initialInput) {

@@ -212,10 +212,17 @@ describe('Games Menu & Story Solver', () => {
         expect(gameMenu.options.map((o) => o.key)).toEqual([
             'connections',
             'blanks',
+            'writingSystem',
             'story_solver',
             'done',
         ]);
-        expect(gameMenu.options[2].label).toBe('Play Story Solver');
+        expect(gameMenu.options[2]).toMatchObject({
+            key: 'writingSystem',
+            label: 'Writing System',
+            type: 'select',
+        });
+        expect(gameMenu.options[2].values).toEqual(['Latin', 'Abugida']);
+        expect(gameMenu.options[3].label).toBe('Play Story Solver');
 
         gameMenu.open();
         // Cycle Connections toggle right -> Orthogonal & Diagonal
@@ -228,10 +235,19 @@ describe('Games Menu & Story Solver', () => {
         gameMenu.onRight(gameMenu.options[1]);
         expect(gameMenu.config.blanks).toBe('Empty');
 
+        // Cycle Writing System toggle right -> Abugida -> Latin, persisted to localStorage
+        expect(gameMenu.config.writingSystem).toBe('Latin');
+        gameMenu.onRight(gameMenu.options[2]);
+        expect(gameMenu.config.writingSystem).toBe('Abugida');
+        const reloadedMenu = new GameMenu();
+        expect(reloadedMenu.config.writingSystem).toBe('Abugida');
+        gameMenu.onRight(gameMenu.options[2]);
+        expect(gameMenu.config.writingSystem).toBe('Latin');
+
         // When playing a level, button switches to "Exit Level"
         gameMenu.setGameState({ isActive: true, isPlaying: true });
-        expect(gameMenu.options[2]).toMatchObject({ key: 'exit_level', label: 'Exit Level' });
-        expect(gameMenu.options[3]).toMatchObject({ key: 'exit_game', label: 'Exit Story Solver' });
+        expect(gameMenu.options[3]).toMatchObject({ key: 'exit_level', label: 'Exit Level' });
+        expect(gameMenu.options[4]).toMatchObject({ key: 'exit_game', label: 'Exit Story Solver' });
     });
 
     it('supports Level Browser authoring on empty cells, Hold-X editing, GitHub submission URLs, and ortho/diagonal badges', () => {
@@ -616,43 +632,59 @@ describe('Games Menu & Story Solver', () => {
         expect(help.slides.some((s) => s.title === 'Games: Story Solver')).toBe(true);
     });
 
-    it('validates all two-blank parts accurately when playing Latin levels in Abugida script and invokes indicator refresh on level start', () => {
-        // User book is in Abugida
-        bookManager.metadata.writingSystem = 'Abugida';
-        typingEngine.setMapping('Abugida');
+    it('loads storySolverLevelsAbugida.json for Abugida Writing System, validates all two-blank parts, isolates per-script data, and restores user script on exit', () => {
+        // User's personal book is in Latin / Courier New
+        expect(bookManager.metadata.writingSystem).toBe('Latin');
+        expect(typingEngine.currentMappingName).toBe('Latin');
 
-        storySolver.enterLevelBrowser({ connections: 'Orthogonal Only', blanks: 'Answer' });
+        storySolver.enterLevelBrowser({ connections: 'Orthogonal Only', blanks: 'Answer', writingSystem: 'Abugida' });
+        expect(bookManager.metadata.writingSystem).toBe('Abugida');
+        expect(bookManager.metadata.font).toBe('Gentium Plus');
+        expect(typingEngine.currentMappingName).toBe('Abugida');
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Gentium Plus');
+        expect(bookManager.getPart(0, 0).name).toBe('⟨\u2009q́ɽɜ̱ q̇ɽƞ̀ƨ́ɜ\u2009⟩');
+
+        // Submit URLs in Abugida browser target storySolverLevelsAbugida.json
+        storySolver.openSubmitModal(0, 0);
+        expect(levelSubmitModal.buildPrUrl()).toBe(
+            'https://github.com/kalob-lang/chwktela/edit/main/src/games/storySolverLevelsAbugida.json'
+        );
+        expect(decodeURIComponent(levelSubmitModal.buildIssueUrl())).toContain('storySolverLevelsAbugida.json');
+        levelSubmitModal.close(false);
+
         const countBeforeStart = indicatorsUpdatedCount;
 
-        // Play Level 1 ("Morning Walk", Latin answers like 'me', 'le', 'ne', 'cho')
+        // Play Abugida Level 0,0
         expect(storySolver.startLevel('0,0')).toBe(true);
         // Even though mode stayed OVERVIEW, onIndicatorsUpdate must fire so gutter status updates immediately
         expect(indicatorsUpdatedCount).toBeGreaterThan(countBeforeStart);
+        expect(bookManager.metadata.writingSystem).toBe('Abugida');
+        expect(typingEngine.currentMappingName).toBe('Abugida');
 
-        // Part 0 has two blanks: 'me' and 'in'; Part 3 has 'cho' and 'ojh'
         const p0Key = `${storySolver.playState.storyCoords[0].x},${storySolver.playState.storyCoords[0].y}`;
         const p1Key = `${storySolver.playState.storyCoords[1].x},${storySolver.playState.storyCoords[1].y}`;
         const p2Key = `${storySolver.playState.storyCoords[2].x},${storySolver.playState.storyCoords[2].y}`;
         const p3Key = `${storySolver.playState.storyCoords[3].x},${storySolver.playState.storyCoords[3].y}`;
         const p4Key = `${storySolver.playState.storyCoords[4].x},${storySolver.playState.storyCoords[4].y}`;
 
-        // Verify hints convert Latin answers into Abugida cleanly
+        // Verify ghost hints render in Abugida
         const p0Render = storySolver.getEditorRenderOptions(p0Key);
         const p0Blank0 = p0Render.gamePartView.segments.find((s) => s.type === 'blank' && s.blankIndex === 0);
         const p0Blank1 = p0Render.gamePartView.segments.find((s) => s.type === 'blank' && s.blankIndex === 1);
         expect(p0Blank0.ghostText).toBe('q\u0301'); // me in Abugida
         expect(p0Blank1.ghostText).toBe('ı\u0302ƞ'); // in in Abugida
 
-        // Typing exact Abugida answers (including U+0331 macron below from Abugida.json on 'cho') must register valid for EVERY blank
+        // Typing exact Abugida answers (including U+0331 macron below on 'svbho' and 'ojh') must register valid for EVERY blank
         storySolver.partStates.get(p0Key).slots[0].entered = 'q\u0301'; // me
         storySolver.partStates.get(p0Key).slots[1].entered = 'ı\u0302ƞ'; // in
         storySolver.partStates.get(p1Key).slots[1].entered = 'ꞁ\u0301'; // le
         storySolver.partStates.get(p1Key).slots[2].entered = 'c\u0302'; // ki
         storySolver.partStates.get(p2Key).slots[1].entered = 'ƞ\u0301'; // ne
         storySolver.partStates.get(p2Key).slots[2].entered = 'ı\u0302ɜ'; // ij
-        storySolver.partStates.get(p3Key).slots[1].entered = 'ɛ\u0331\u0307'; // cho typed via Abugida.json ◌̱
+        storySolver.partStates.get(p3Key).slots[1].entered = 's\u030Cɘ\u0331\u0307'; // svbho
         storySolver.partStates.get(p3Key).slots[2].entered = 'ı\u0307ɜ\u0331'; // ojh
-        storySolver.partStates.get(p4Key).slots[1].entered = 'eꞁ\u0302'; // pli
+        storySolver.partStates.get(p4Key).slots[1].entered = 'ı\u0302q'; // im
+        storySolver.partStates.get(p4Key).slots[2].entered = 'eꞁ\u0302'; // pli
 
         expect(storySolver.countTotalBlankErrors()).toBe(0);
 
@@ -662,5 +694,43 @@ describe('Games Menu & Story Solver', () => {
                 expect(seg.evalState.valid).toBe(true);
             }
         }
+
+        // Complete citations and verify Abugida progress stays separate from Latin progress
+        const coords = storySolver.playState.storyCoords;
+        for (let i = 0; i < coords.length - 1; i++) {
+            const fromKey = `${coords[i].x},${coords[i].y}`;
+            storySolver.pendingCitationSlot = { partKey: fromKey, slotType: 'citation_leaving' };
+            storySolver.handleCitationInsert(coords[i + 1].x, coords[i + 1].y);
+        }
+        expect(storySolver.playState.completed).toBe(true);
+        expect(storySolver.getLevelProgress('0,0', 'Abugida')).toEqual({ ortho: true, diagonal: false });
+        expect(storySolver.getLevelProgress('0,0', 'Latin')).toBeNull();
+        storyCompleteModal.close(false);
+
+        // Return to Level Browser and toggle Writing System live via setSettings (like GameMenu.onConfigChange)
+        storySolver.enterLevelBrowser();
+        expect(bookManager.getPart(0, 0).name).toBe('⟨\u2009q́ɽɜ̱ q̇ɽƞ̀ƨ́ɜ\u2009⟩');
+
+        // Custom level authored in Abugida stays isolated from Latin custom levels
+        storySolver.handleOverviewSouthInBrowser(5, 5);
+        bookManager.setCurrentPartContent('èɽɜ̱ 1\n[q́|I]');
+        storySolver.handleAuthoringModeReturnToOverview();
+        expect(bookManager.getPart(5, 5)).toBeTruthy();
+
+        storySolver.setSettings({ writingSystem: 'Latin' });
+        expect(bookManager.metadata.writingSystem).toBe('Latin');
+        expect(typingEngine.currentMappingName).toBe('Latin');
+        expect(bookManager.getPart(0, 0).name).toBe('Merjh Mornazej');
+        expect(bookManager.getPart(5, 5)).toBeUndefined();
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Courier New');
+
+        // Switching back to Abugida restores Abugida's custom level and then exiting game restores user's original Latin book/mapping/font
+        storySolver.setSettings({ writingSystem: 'Abugida' });
+        expect(typingEngine.currentMappingName).toBe('Abugida');
+        expect(bookManager.getPart(5, 5)).toBeTruthy();
+        storySolver.exitGame();
+        expect(bookManager.metadata.writingSystem).toBe('Latin');
+        expect(typingEngine.currentMappingName).toBe('Latin');
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Courier New');
     });
 });

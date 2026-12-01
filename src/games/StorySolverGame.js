@@ -1,4 +1,8 @@
-import defaultLevelsBook from './storySolverLevels.json';
+import {
+    getAvailableStoryWritingSystems,
+    getStoryLevelsBook,
+    getStoryLevelsFileName,
+} from './storyLevels.js';
 import { generateHamiltonianKnot, isNeighborCoord } from './backbite.js';
 import { evaluateBlankState, parseStoryLevel } from './storyParser.js';
 import { TextEntryMode } from '../modes/TextEntryMode.js';
@@ -27,15 +31,20 @@ export class StorySolverGame extends TextEntryMode {
 
         this.phase = 'inactive'; // 'inactive' | 'browser' | 'authoring' | 'playing'
         this.savedUserBook = null;
-        this.browserBookName = defaultLevelsBook.bookName || 'Story Solver Levels';
+        this.browserBookName = getStoryLevelsBook('Latin').bookName || 'Story Solver Levels';
 
-        this.progress = this._loadProgress();
-        this.customLevels = this._loadCustomLevels();
+        const defaultWritingSystem =
+            this.gameMenu?.config?.writingSystem || getAvailableStoryWritingSystems()[0] || 'Latin';
 
         this.settings = {
             connections: this.gameMenu?.config?.connections || 'Orthogonal Only',
             blanks: this.gameMenu?.config?.blanks || 'Answer',
+            writingSystem: defaultWritingSystem,
         };
+
+        this.progress = this._loadProgress();
+        this.customLevelsByScript = {};
+        this.customLevels = this._getCustomLevelsForScript(this.settings.writingSystem);
 
         this.partStates = new Map();
         this.playState = null;
@@ -60,7 +69,15 @@ export class StorySolverGame extends TextEntryMode {
         return this.phase === 'playing';
     }
 
-    setSettings(newSettings = {}) {
+    _resolveWritingSystem(writingSystem) {
+        const available = getAvailableStoryWritingSystems();
+        if (writingSystem && available.includes(writingSystem)) {
+            return writingSystem;
+        }
+        return available[0] || 'Latin';
+    }
+
+    setSettings(newSettings = {}, { reloadBrowser = true } = {}) {
         if (newSettings.connections) {
             this.settings.connections = newSettings.connections;
         }
@@ -71,6 +88,33 @@ export class StorySolverGame extends TextEntryMode {
             }
             if (this.isPlaying() && this.focusManager?.mode === 'EDITOR') {
                 this.renderActivePart();
+            }
+        }
+        if (newSettings.writingSystem) {
+            const nextWs = this._resolveWritingSystem(newSettings.writingSystem);
+            const prevWs = this.settings.writingSystem || 'Latin';
+
+            if (nextWs !== prevWs) {
+                if (this.isBrowsingOrAuthoring() && reloadBrowser) {
+                    this.saveBrowserMutations();
+                }
+                this.customLevelsByScript[prevWs] = this.customLevels;
+                this.settings.writingSystem = nextWs;
+                this.customLevels = this._getCustomLevelsForScript(nextWs);
+
+                if (this.isBrowsingOrAuthoring() && reloadBrowser) {
+                    if (this.phase === 'authoring') {
+                        this.phase = 'browser';
+                        if (this.focusManager?.previousMode === 'EDITOR') {
+                            this.focusManager.previousMode = 'OVERVIEW';
+                        }
+                    }
+                    this._loadBrowserBookIntoManager(nextWs);
+                    this.gridOverview?.updateView?.(true);
+                    this.onIndicatorsUpdate?.();
+                }
+            } else {
+                this.settings.writingSystem = nextWs;
             }
         }
     }
@@ -95,14 +139,29 @@ export class StorySolverGame extends TextEntryMode {
         }
     }
 
-    getLevelProgress(levelKey) {
-        return this.progress?.[levelKey] || null;
+    _getProgressKey(levelKey, writingSystem = this.settings?.writingSystem || 'Latin') {
+        if (!writingSystem || writingSystem === 'Latin') {
+            return levelKey;
+        }
+        return `${writingSystem}:${levelKey}`;
     }
 
-    _loadCustomLevels() {
+    getLevelProgress(levelKey, writingSystem = this.settings?.writingSystem || 'Latin') {
+        const progressKey = this._getProgressKey(levelKey, writingSystem);
+        return this.progress?.[progressKey] || null;
+    }
+
+    _customLevelsStorageKey(writingSystem = this.settings?.writingSystem || 'Latin') {
+        if (!writingSystem || writingSystem === 'Latin') {
+            return STORY_CUSTOM_LEVELS_STORAGE_KEY;
+        }
+        return `${STORY_CUSTOM_LEVELS_STORAGE_KEY}_${writingSystem}`;
+    }
+
+    _loadCustomLevels(writingSystem = this.settings?.writingSystem || 'Latin') {
         try {
             if (typeof localStorage === 'undefined') return {};
-            const raw = localStorage.getItem(STORY_CUSTOM_LEVELS_STORAGE_KEY);
+            const raw = localStorage.getItem(this._customLevelsStorageKey(writingSystem));
             return raw ? JSON.parse(raw) : {};
         } catch (e) {
             console.warn('[StorySolver] Failed to load custom levels:', e);
@@ -110,23 +169,50 @@ export class StorySolverGame extends TextEntryMode {
         }
     }
 
-    _saveCustomLevels() {
+    _saveCustomLevels(writingSystem = this.settings?.writingSystem || 'Latin') {
         try {
             if (typeof localStorage === 'undefined') return;
-            localStorage.setItem(STORY_CUSTOM_LEVELS_STORAGE_KEY, JSON.stringify(this.customLevels));
+            const levels = this.customLevelsByScript?.[writingSystem] ?? this.customLevels ?? {};
+            localStorage.setItem(this._customLevelsStorageKey(writingSystem), JSON.stringify(levels));
         } catch (e) {
             console.warn('[StorySolver] Failed to save custom levels:', e);
         }
     }
 
-    _buildMergedBrowserBookData() {
+    _getCustomLevelsForScript(writingSystem = this.settings?.writingSystem || 'Latin') {
+        const ws = this._resolveWritingSystem(writingSystem);
+        if (!this.customLevelsByScript[ws]) {
+            this.customLevelsByScript[ws] = this._loadCustomLevels(ws);
+        }
+        return this.customLevelsByScript[ws];
+    }
+
+    _applyEnvironmentMetadata(metadata) {
+        const meta = metadata || {};
+        const ws = meta.writingSystem || 'Latin';
+        const available = this.typingEngine?.getAvailableMappings?.();
+        if (this.typingEngine?.setMapping && (!available || available.includes(ws))) {
+            this.typingEngine.setMapping(ws);
+        }
+        if (typeof document !== 'undefined' && document.documentElement?.style) {
+            document.documentElement.style.setProperty('--app-font', meta.font || 'Courier New');
+        }
+    }
+
+    _buildMergedBrowserBookData(writingSystem = this.settings?.writingSystem || 'Latin') {
+        const ws = this._resolveWritingSystem(writingSystem);
+        const defaultLevelsBook = getStoryLevelsBook(ws);
         const defaultParts = defaultLevelsBook.parts || {};
+        const customLevels =
+            ws === (this.settings?.writingSystem || 'Latin')
+                ? this.customLevels
+                : this._getCustomLevelsForScript(ws);
         const mergedParts = {};
 
         for (const [key, val] of Object.entries(defaultParts)) {
             mergedParts[key] = { ...val };
         }
-        for (const [key, val] of Object.entries(this.customLevels || {})) {
+        for (const [key, val] of Object.entries(customLevels || {})) {
             if (val === null) {
                 delete mergedParts[key];
             } else {
@@ -134,16 +220,50 @@ export class StorySolverGame extends TextEntryMode {
             }
         }
 
+        const defaultWs = defaultLevelsBook.metadata?.writingSystem || ws || 'Latin';
         return {
-            bookName: this.browserBookName,
-            metadata: { ...(defaultLevelsBook.metadata || { writingSystem: 'Latin', font: 'Courier New' }) },
+            bookName: defaultLevelsBook.bookName || this.browserBookName,
+            metadata: {
+                writingSystem: defaultWs,
+                font: 'Courier New',
+                ...(defaultLevelsBook.metadata || {}),
+            },
             parts: mergedParts,
         };
+    }
+
+    _loadBrowserBookIntoManager(writingSystem = this.settings?.writingSystem || 'Latin') {
+        const ws = this._resolveWritingSystem(writingSystem);
+        const browserBook = this._buildMergedBrowserBookData(ws);
+        const htzName = getStoryLevelsFileName(ws).replace(/\.json$/i, '.htz');
+        this.bookManager.loadBook(browserBook, htzName);
+        this._applyEnvironmentMetadata(browserBook.metadata);
+
+        const partKeys = Object.keys(browserBook.parts);
+        const targetKey = partKeys.includes('0,0') ? '0,0' : (partKeys[0] || '0,0');
+        const [tx, ty] = targetKey.split(',').map(Number);
+
+        this.bookManager.selectPart(tx, ty);
+
+        if (this.overviewMode?.cursor) {
+            this.overviewMode.cursor.x = tx;
+            this.overviewMode.cursor.y = ty;
+        }
+        if (this.gridOverview) {
+            this.gridOverview.setLinkTarget(null);
+            this.gridOverview.setZoom?.(1.0);
+            if (this.overviewMode) this.overviewMode.zoomLevel = 1.0;
+            this.gridOverview.setCursor(tx, ty);
+        }
+
+        return { browserBook, tx, ty };
     }
 
     saveBrowserMutations() {
         if (!this.isBrowsingOrAuthoring() || !this.bookManager) return;
 
+        const ws = this._resolveWritingSystem(this.settings?.writingSystem);
+        const defaultLevelsBook = getStoryLevelsBook(ws);
         const defaultParts = defaultLevelsBook.parts || {};
         const currentParts = this.bookManager.getAllParts() || {};
         const updatedCustom = {};
@@ -155,13 +275,18 @@ export class StorySolverGame extends TextEntryMode {
                     name: part.name,
                     content: part.content,
                     cursor: part.cursor || 0,
-                    writingSystem: part.writingSystem || this.bookManager?.metadata?.writingSystem || defaultLevelsBook.metadata?.writingSystem || 'Latin',
+                    writingSystem:
+                        part.writingSystem ||
+                        this.bookManager?.metadata?.writingSystem ||
+                        defaultLevelsBook.metadata?.writingSystem ||
+                        ws,
                 };
             }
         }
 
         this.customLevels = updatedCustom;
-        this._saveCustomLevels();
+        this.customLevelsByScript[ws] = updatedCustom;
+        this._saveCustomLevels(ws);
     }
 
     _ensureSavedUserBook() {
@@ -198,34 +323,18 @@ export class StorySolverGame extends TextEntryMode {
 
     enterLevelBrowser(initialSettings = null) {
         if (initialSettings) {
-            this.setSettings(initialSettings);
+            this.setSettings(initialSettings, { reloadBrowser: false });
         }
         this._clearVictoryTimer();
         this._ensureSavedUserBook();
 
-        const browserBook = this._buildMergedBrowserBookData();
-        this.bookManager.loadBook(browserBook, 'story_solver_levels.htz');
-
-        const partKeys = Object.keys(browserBook.parts);
-        const targetKey = partKeys.includes('0,0') ? '0,0' : (partKeys[0] || '0,0');
-        const [tx, ty] = targetKey.split(',').map(Number);
-
-        this.bookManager.selectPart(tx, ty);
+        const activeWs = this._resolveWritingSystem(this.settings.writingSystem);
         this.partStates.clear();
         this.playState = null;
         this.pendingCitationSlot = null;
         this.phase = 'browser';
 
-        if (this.overviewMode?.cursor) {
-            this.overviewMode.cursor.x = tx;
-            this.overviewMode.cursor.y = ty;
-        }
-        if (this.gridOverview) {
-            this.gridOverview.setLinkTarget(null);
-            this.gridOverview.setZoom?.(1.0);
-            if (this.overviewMode) this.overviewMode.zoomLevel = 1.0;
-            this.gridOverview.setCursor(tx, ty);
-        }
+        this._loadBrowserBookIntoManager(activeWs);
 
         this._syncOverviewInput(this.gameMenu?.lastInput || null);
         this.gameMenu?.setGameState?.({ isActive: true, isPlaying: false });
@@ -244,10 +353,13 @@ export class StorySolverGame extends TextEntryMode {
         this.playState = null;
         this.pendingCitationSlot = null;
 
+        const restoreMeta = this.savedUserBook?.metadata || { writingSystem: 'Latin', font: 'Courier New' };
         if (this.savedUserBook && this.bookManager) {
             this.bookManager.restoreSnapshot(this.savedUserBook);
             this.savedUserBook = null;
         }
+        this._applyEnvironmentMetadata(restoreMeta);
+
         if (this.bookManager) {
             this.bookManager.suspendStorageSave = false;
         }
@@ -318,10 +430,13 @@ export class StorySolverGame extends TextEntryMode {
             return;
         }
         const key = `${x},${y}`;
+        const ws = this._resolveWritingSystem(this.settings?.writingSystem);
         this.levelSubmitModal.setLevelData({
             partKey: key,
             name: part.name || `Level ${key}`,
             content: part.content || '',
+            writingSystem: ws,
+            levelsFileName: getStoryLevelsFileName(ws),
         });
         this.levelSubmitModal.open(initialInput);
         this.focusManager.setMode('GAME_MODAL');
@@ -381,12 +496,13 @@ export class StorySolverGame extends TextEntryMode {
 
     startLevel(levelKey, settingsOverride = null) {
         if (settingsOverride) {
-            this.setSettings(settingsOverride);
+            this.setSettings(settingsOverride, { reloadBrowser: false });
         }
         this._clearVictoryTimer();
         this._ensureSavedUserBook();
 
-        const browserBook = this._buildMergedBrowserBookData();
+        const activeWs = this._resolveWritingSystem(this.settings.writingSystem);
+        const browserBook = this._buildMergedBrowserBookData(activeWs);
         const levelPart = browserBook.parts?.[levelKey];
         if (!levelPart) {
             this.showNotification?.('Level not found');
@@ -399,16 +515,7 @@ export class StorySolverGame extends TextEntryMode {
             return false;
         }
 
-        const hasNonAsciiAnswers = parsedParts.some((p) =>
-            p.segments.some((s) => s.type === 'blank' && /[^\x00-\x7F]/.test(s.answer))
-        );
-        const levelWritingSystem = hasNonAsciiAnswers
-            ? (levelPart.writingSystem && levelPart.writingSystem !== 'Latin'
-                ? levelPart.writingSystem
-                : (this.savedUserBook?.metadata?.writingSystem && this.savedUserBook.metadata.writingSystem !== 'Latin'
-                    ? this.savedUserBook.metadata.writingSystem
-                    : 'Abugida'))
-            : 'Latin';
+        const levelWritingSystem = levelPart.writingSystem || browserBook.metadata?.writingSystem || activeWs || 'Latin';
 
         const n = parsedParts.length;
         const allowDiagonal = this.settings.connections === 'Orthogonal & Diagonal';
@@ -462,19 +569,23 @@ export class StorySolverGame extends TextEntryMode {
             };
         }
 
-        const levelMeta = this.savedUserBook?.metadata
-            ? { ...this.savedUserBook.metadata }
-            : { ...(browserBook.metadata || { writingSystem: 'Latin', font: 'Courier New' }) };
+        const levelMeta = {
+            font: 'Courier New',
+            ...(browserBook.metadata || {}),
+            writingSystem: levelWritingSystem,
+        };
 
         this.bookManager.loadBook({
             bookName: levelPart.name || 'Story Solver',
             metadata: levelMeta,
             parts: simParts,
         }, `level_${levelKey.replace(',', '_')}.htz`);
+        this._applyEnvironmentMetadata(levelMeta);
 
         this.playState = {
             levelKey,
             levelName: levelPart.name || `Level ${levelKey}`,
+            writingSystem: activeWs,
             levelWritingSystem,
             startTime: Date.now(),
             elapsedMs: 0,
@@ -525,7 +636,11 @@ export class StorySolverGame extends TextEntryMode {
     }
 
     _getLevelWritingSystem() {
-        return this.playState?.levelWritingSystem || defaultLevelsBook.metadata?.writingSystem || 'Latin';
+        return (
+            this.playState?.levelWritingSystem ||
+            getStoryLevelsBook(this.settings?.writingSystem).metadata?.writingSystem ||
+            'Latin'
+        );
     }
 
     _normalizeForScript(text, scriptName = this._getPlayerWritingSystem()) {
@@ -1324,8 +1439,10 @@ export class StorySolverGame extends TextEntryMode {
 
         const isDiagonal = this.playState.allowDiagonal;
         const levelKey = this.playState.levelKey;
-        const prev = this.progress[levelKey] || {};
-        this.progress[levelKey] = {
+        const levelWs = this.playState.writingSystem || this.playState.levelWritingSystem || this.settings.writingSystem || 'Latin';
+        const progressKey = this._getProgressKey(levelKey, levelWs);
+        const prev = this.progress[progressKey] || {};
+        this.progress[progressKey] = {
             ortho: Boolean(prev.ortho || !isDiagonal),
             diagonal: Boolean(prev.diagonal || isDiagonal),
         };

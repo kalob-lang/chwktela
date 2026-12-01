@@ -166,7 +166,7 @@ export class HelpManager {
                 text: `
                     <h3>Games Menu</h3>
                     <p>Click the <i class="fa-brands fa-space-awesome"></i> icon in the gutter (left of the gamepad icon) to open <strong>Games</strong>.</p>
-                    <p>Toggle <strong>Connections</strong> (<code>Orthogonal Only</code> vs <code>Orthogonal &amp; Diagonal</code>) and <strong>Blanks</strong> (<code>Answer</code>, <code>Clue</code>, <code>Empty</code>), then select <strong>Story Solver</strong>.</p>
+                    <p>Toggle <strong>Connections</strong> (<code>Orthogonal Only</code> vs <code>Orthogonal &amp; Diagonal</code>), <strong>Blanks</strong> (<code>Answer</code>, <code>Clue</code>, <code>Empty</code>), and <strong>Writing System</strong>, then select <strong>Play Story Solver</strong>.</p>
 
                     <h3>Level Browser</h3>
                     <p>Each cell is a level written with a title on line 1, body text below, <code>[answer|clue]</code> blanks, and parts separated by <code>---</code>.</p>

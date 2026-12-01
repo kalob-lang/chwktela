@@ -123,6 +123,7 @@ Hold both **LT + RT** to access the `PUNCTUATION` layers defined by the active w
 - **Settings**:
   - **Connections**: `Orthogonal Only` (4 neighbors) vs `Orthogonal & Diagonal` (8 neighbors).
   - **Blanks**: Ghost text display inside fill-in-the-blanks (`Answer`, `Clue`, or `Empty`).
+  - **Writing System**: Select which script's level pack (`src/games/storySolverLevels*.json`, such as `Latin` or `Abugida`) to browse and play.
   - **Play Story Solver / Exit Level**: Opens the Level Browser (`Play Story Solver`), or exits an active level back to the Level Browser (`Exit Level`).
 - **Level Browser (`OVERVIEW`)**:
   - Levels use simple text syntax: part name on line 1, body below, `[answer|clue]` fill-in-the-blanks, and `---` on its own line between parts.
@@ -225,6 +226,8 @@ Spellchecking and `kalob-spell` operate on Latin Kalob lexemes. Whenever you add
    - `toLatin(text)`: Converts text in the target script to Latin Kalob.
    - `toLatinWithMap(text)` *(recommended for scripts with multi-character glyphs, combining marks, or delimiters)*: Returns `{ text, spanMap }`, where each index `i` of the returned Latin `text` maps to `{ start, end }` in the original script string so red error boxes and replacements (`RB`, `X`, `A`, `B`, `LB`) align cleanly to the original glyphs. If omitted, `ScriptRegistry` wraps `toLatin` with a fallback span map.
    - `fromLatin(latinText)`: Converts Latin correction suggestions from `kalob-spell` back into the target script for the Checking Mode dropdown and replacement.
+
+4. **Story Solver Levels (`src/games/storySolverLevels<Name>.json`)**: To support a custom script in Story Solver's **Writing System** selector, add `src/games/storySolverLevels<Name>.json` with `"metadata": { "writingSystem": "<Name>", "font": "<Font>" }` and translated level parts (matching `src/games/storySolverLevels.json` / `src/games/storySolverLevelsAbugida.json`).
 
 #### Built-in `Abugida` Converter (`src/scripts/AbugidaScript.js`)
 - **Latin → Abugida (`convertToAbugida` / `convertToCypher` / `convertChunk`)**: Uses the sequential cypher and combining vowel diacritic maps (`cypherMap`, `vowelDiac`), inserting onset anchor `ı` for vowel-initial syllables and applying the `:` shortcut for onset `u` (`ı\u0308` → `:`).

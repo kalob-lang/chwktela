@@ -1,4 +1,5 @@
 import { SubMenu } from './SubMenu.js';
+import { getAvailableStoryWritingSystems } from '../games/storyLevels.js';
 
 export const GAME_SETTINGS_STORAGE_KEY = 'chwktela_game_settings';
 
@@ -9,10 +10,12 @@ export class GameMenu extends SubMenu {
         this.onConfigChangeCallback = null;
         this.isInGame = false;
         this.isPlayingLevel = false;
+        this.availableWritingSystems = getAvailableStoryWritingSystems();
 
         this.config = {
             connections: 'Orthogonal Only', // 'Orthogonal Only' | 'Orthogonal & Diagonal'
             blanks: 'Answer', // 'Answer' | 'Clue' | 'Empty'
+            writingSystem: this.availableWritingSystems[0] || 'Latin',
         };
 
         this.loadConfig();
@@ -30,6 +33,9 @@ export class GameMenu extends SubMenu {
             }
             if (['Answer', 'Clue', 'Empty'].includes(parsed.blanks)) {
                 this.config.blanks = parsed.blanks;
+            }
+            if (this.availableWritingSystems.includes(parsed.writingSystem)) {
+                this.config.writingSystem = parsed.writingSystem;
             }
         } catch (e) {
             console.warn('[GameMenu] Failed to load config:', e);
@@ -83,6 +89,12 @@ export class GameMenu extends SubMenu {
                 label: 'Blanks',
                 type: 'select',
                 values: ['Answer', 'Clue', 'Empty'],
+            },
+            {
+                key: 'writingSystem',
+                label: 'Writing System',
+                type: 'select',
+                values: this.availableWritingSystems,
             },
             primaryAction,
             ...(this.isInGame
