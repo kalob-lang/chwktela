@@ -142,10 +142,14 @@ export class InputRouter {
                         if (storySolver?.isPlaying?.()) {
                             storySolver.pendingCitationSlot = null;
                         }
+                        focusManager.toggleOverview();
                     } else if (focusManager.mode === 'EDITOR' && storySolver?.isPlaying?.()) {
-                        storySolver.prepareOverviewFromEditor();
+                        if (!storySolver.prepareOverviewFromEditor()) {
+                            focusManager.toggleOverview();
+                        }
+                    } else {
+                        focusManager.toggleOverview();
                     }
-                    focusManager.toggleOverview();
                 }
 
                 if (focusManager.mode === 'OVERVIEW') {

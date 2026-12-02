@@ -162,23 +162,25 @@ export class HelpManager {
                 `
             },
             {
-                title: "Games: Story Solver",
+                title: "Games: Story Solver & Captain Crawl",
                 text: `
                     <h3>Games Menu</h3>
                     <p>Click the <i class="fa-brands fa-space-awesome"></i> icon in the gutter (left of the gamepad icon) to open <strong>Games</strong>.</p>
-                    <p>Toggle <strong>Connections</strong> (<code>Orthogonal Only</code> vs <code>Orthogonal &amp; Diagonal</code>), <strong>Blanks</strong> (<code>Answer</code>, <code>Clue</code>, <code>Empty</code>), and <strong>Writing System</strong>, then select <strong>Play Story Solver</strong>.</p>
+                    <p>Configure <strong>Connections</strong> (Story Solver), <strong>Crawl Difficulty</strong> (Captain Crawl: <code>Easy</code> 8 WPM, <code>Medium</code> 16 WPM, <code>Hard</code> 26 WPM), <strong>Blanks</strong> (<code>Answer</code>, <code>Clue</code>, <code>Empty</code>), and <strong>Writing System</strong>, then choose <strong>Play Story Solver</strong> or <strong>Play Captain Crawl</strong>.</p>
 
                     <h3>Level Browser</h3>
-                    <p>Each cell is a level written with a title on line 1, body text below, <code>[answer|clue]</code> blanks, and parts separated by <code>---</code>.</p>
+                    <p>Both games share the same levels (titles + parts separated by <code>---</code> with <code>[answer|clue]</code> blanks).</p>
                     <p><i class="fa-solid fa-a icon-green"></i>: Play an existing level, or author a new level on an empty cell.</p>
                     <p><i class="fa-solid fa-x icon-blue"></i> <strong>Hold:</strong> Open an existing level in Editor Mode to edit it.</p>
                     <p><i class="fa-solid fa-b icon-red"></i>: Submit selected level to GitHub (Issue ticket or PR).</p>
-                    <p>Beaten levels earn a silver <i class="fa-solid fa-plus"></i> (Orthogonal) or gold <i class="fa-solid fa-asterisk"></i> (Diagonal) badge.</p>
+                    <p>Story Solver awards silver <i class="fa-solid fa-plus"></i> (Orthogonal) or gold <i class="fa-solid fa-asterisk"></i> (Diagonal). Captain Crawl awards bronze, silver, or gold <i class="fa-solid fa-trophy"></i> trophies for beating Easy/Medium/Hard target WPM.</p>
 
                     <h3>Playing Story Solver</h3>
-                    <p>Story parts are scrambled into a gapless Hamiltonian knot in Overview. Read parts, link them in order with arriving/leaving citations, and fill in blanks.</p>
-                    <p>Use D-Pad <strong>Up/Down/Left/Right</strong> in Editor to jump across <em>citation-arriving</em>, <em>blanks</em>, and <em>citation-leaving</em>. Press <strong>Select</strong> on a citation slot to pick an eligible neighbor in Overview with <i class="fa-solid fa-b icon-red"></i>, <strong>LB / X</strong> to delete a citation on both parts, or <strong>Select + D-Pad</strong> to switch adjacent parts.</p>
-                    <p><i class="fa-solid fa-square-share-nodes"></i> tracks correct citations (red &rarr; yellow &rarr; green), while the spellcheck icon tracks remaining blanks.</p>
+                    <p>Story parts are scrambled into a gapless Hamiltonian knot in Overview. Use D-Pad in Editor to navigate slots, fill blanks, press <strong>Select</strong> on citation slots to link neighbors with <i class="fa-solid fa-b icon-red"></i>, or <strong>Select + D-Pad</strong> to switch parts.</p>
+
+                    <h3>Playing Captain Crawl</h3>
+                    <p>Parts merge into a continuous double-spaced scroll sprint wrapped cleanly to screen width. Scrolling stays frozen until your first typed character. Wrong inputs trigger <strong>non-advancing typo lock</strong> (flashing red on the visualizer wheel and gutter text with a light buzz—no Backspace needed, just enter the right letter next).</p>
+                    <p>Stay in the bottom half for <strong>2x / 3x Zone Multipliers</strong> and finish lines at the bottom edge for <strong>Surge Bonuses</strong>. If your top unfinished line enters the top 20% crimson danger zone and scrolls off the top edge, the run ends.</p>
                 `
             }
         ];

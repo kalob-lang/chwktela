@@ -211,43 +211,53 @@ describe('Games Menu & Story Solver', () => {
 
         expect(gameMenu.options.map((o) => o.key)).toEqual([
             'connections',
+            'difficulty',
             'blanks',
             'writingSystem',
             'story_solver',
+            'captain_crawl',
             'done',
         ]);
-        expect(gameMenu.options[2]).toMatchObject({
+        expect(gameMenu.options[3]).toMatchObject({
             key: 'writingSystem',
             label: 'Writing System',
             type: 'select',
         });
-        expect(gameMenu.options[2].values).toEqual(['Latin', 'Abugida']);
-        expect(gameMenu.options[3].label).toBe('Play Story Solver');
+        expect(gameMenu.options[3].values).toEqual(['Latin', 'Abugida']);
+        expect(gameMenu.options[4].label).toBe('Play Story Solver');
+        expect(gameMenu.options[5].label).toBe('Play Captain Crawl');
 
         gameMenu.open();
         // Cycle Connections toggle right -> Orthogonal & Diagonal
         gameMenu.onRight(gameMenu.options[0]);
         expect(gameMenu.config.connections).toBe('Orthogonal & Diagonal');
 
+        // Cycle Difficulty toggle right -> Medium -> Hard
+        gameMenu.onRight(gameMenu.options[1]);
+        expect(gameMenu.config.difficulty).toBe('Medium');
+        gameMenu.onRight(gameMenu.options[1]);
+        expect(gameMenu.config.difficulty).toBe('Hard');
+
         // Cycle Blanks toggle right -> Clue -> Empty
-        gameMenu.onRight(gameMenu.options[1]);
+        gameMenu.onRight(gameMenu.options[2]);
         expect(gameMenu.config.blanks).toBe('Clue');
-        gameMenu.onRight(gameMenu.options[1]);
+        gameMenu.onRight(gameMenu.options[2]);
         expect(gameMenu.config.blanks).toBe('Empty');
 
         // Cycle Writing System toggle right -> Abugida -> Latin, persisted to localStorage
         expect(gameMenu.config.writingSystem).toBe('Latin');
-        gameMenu.onRight(gameMenu.options[2]);
+        gameMenu.onRight(gameMenu.options[3]);
         expect(gameMenu.config.writingSystem).toBe('Abugida');
         const reloadedMenu = new GameMenu();
         expect(reloadedMenu.config.writingSystem).toBe('Abugida');
-        gameMenu.onRight(gameMenu.options[2]);
+        expect(reloadedMenu.config.difficulty).toBe('Hard');
+        gameMenu.onRight(gameMenu.options[3]);
         expect(gameMenu.config.writingSystem).toBe('Latin');
 
         // When playing a level, button switches to "Exit Level"
-        gameMenu.setGameState({ isActive: true, isPlaying: true });
-        expect(gameMenu.options[3]).toMatchObject({ key: 'exit_level', label: 'Exit Level' });
-        expect(gameMenu.options[4]).toMatchObject({ key: 'exit_game', label: 'Exit Story Solver' });
+        gameMenu.setGameState({ isActive: true, isPlaying: true, gameType: 'story_solver' });
+        expect(gameMenu.options[4]).toMatchObject({ key: 'exit_level', label: 'Exit Level' });
+        expect(gameMenu.options[5]).toMatchObject({ key: 'exit_game', label: 'Exit Story Solver' });
     });
 
     it('supports Level Browser authoring on empty cells, Hold-X editing, GitHub submission URLs, and ortho/diagonal badges', () => {
@@ -314,7 +324,7 @@ describe('Games Menu & Story Solver', () => {
         const prUrl = levelSubmitModal.buildPrUrl();
         expect(issueUrl).toContain('https://github.com/kalob-lang/chwktela/issues/new?');
         expect(issueUrl).toContain(encodeURIComponent('[Story Solver Level]'));
-        expect(prUrl).toBe('https://github.com/kalob-lang/chwktela/edit/main/src/games/storySolverLevels.json');
+        expect(prUrl).toBe('https://github.com/kalob-lang/chwktela/edit/main/src/games/gameLevels.json');
 
         levelSubmitModal.debounceCounter = 0;
         levelSubmitModal.selectedIndex = 3; // Cancel button
@@ -629,10 +639,10 @@ describe('Games Menu & Story Solver', () => {
         expect(gridOverview.linkTarget).toEqual({ x: c1.x, y: c1.y });
 
         const help = new HelpManager(focusManager);
-        expect(help.slides.some((s) => s.title === 'Games: Story Solver')).toBe(true);
+        expect(help.slides.some((s) => s.title === 'Games: Story Solver & Captain Crawl')).toBe(true);
     });
 
-    it('loads storySolverLevelsAbugida.json for Abugida Writing System, validates all two-blank parts, isolates per-script data, and restores user script on exit', () => {
+    it('loads gameLevelsAbugida.json for Abugida Writing System, validates all two-blank parts, isolates per-script data, and restores user script on exit', () => {
         // User's personal book is in Latin / Courier New
         expect(bookManager.metadata.writingSystem).toBe('Latin');
         expect(typingEngine.currentMappingName).toBe('Latin');
@@ -644,12 +654,12 @@ describe('Games Menu & Story Solver', () => {
         expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Gentium Plus');
         expect(bookManager.getPart(0, 0).name).toBe('⟨\u2009q́ɽɜ̱ q̇ɽƞ̀ƨ́ɜ\u2009⟩');
 
-        // Submit URLs in Abugida browser target storySolverLevelsAbugida.json
+        // Submit URLs in Abugida browser target gameLevelsAbugida.json
         storySolver.openSubmitModal(0, 0);
         expect(levelSubmitModal.buildPrUrl()).toBe(
-            'https://github.com/kalob-lang/chwktela/edit/main/src/games/storySolverLevelsAbugida.json'
+            'https://github.com/kalob-lang/chwktela/edit/main/src/games/gameLevelsAbugida.json'
         );
-        expect(decodeURIComponent(levelSubmitModal.buildIssueUrl())).toContain('storySolverLevelsAbugida.json');
+        expect(decodeURIComponent(levelSubmitModal.buildIssueUrl())).toContain('gameLevelsAbugida.json');
         levelSubmitModal.close(false);
 
         const countBeforeStart = indicatorsUpdatedCount;

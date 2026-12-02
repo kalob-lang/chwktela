@@ -50,7 +50,7 @@ export class LevelSubmitModal extends SubMenu {
         const key = this.levelData?.partKey || '0,0';
         const content = this.levelData?.content || '';
         const writingSystem = this.levelData?.writingSystem || 'Latin';
-        const levelsFileName = this.levelData?.levelsFileName || 'storySolverLevels.json';
+        const levelsFileName = this.levelData?.levelsFileName || 'gameLevels.json';
         const title = `[Story Solver Level] ${name}`;
         const jsonSnippet = JSON.stringify({
             [key]: {
@@ -82,7 +82,7 @@ export class LevelSubmitModal extends SubMenu {
     }
 
     buildPrUrl() {
-        const levelsFileName = this.levelData?.levelsFileName || 'storySolverLevels.json';
+        const levelsFileName = this.levelData?.levelsFileName || 'gameLevels.json';
         return `${GITHUB_REPO_URL}/edit/main/src/games/${levelsFileName}`;
     }
 

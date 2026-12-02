@@ -1686,6 +1686,13 @@ body {
   box-shadow: 0 0 12px rgba(255, 215, 0, 0.55);
 }
 
+.grid-game-badge-bronze {
+  background: linear-gradient(135deg, #f0b27a, #9c5a25);
+  color: #1f1103;
+  border: 1px solid #f6d0a8;
+  box-shadow: 0 0 10px rgba(205, 127, 50, 0.5);
+}
+
 .grid-part.valid-cite-neighbor {
   border-color: #38bdf8;
   box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
@@ -1865,4 +1872,265 @@ body {
 
 .story-stat-row strong {
   color: #fff;
+}
+
+/* --- Captain Crawl Game Mode --- */
+.visualizer-container.cc-typo-flash .joystick {
+  border-color: #ff3b5c !important;
+  box-shadow: 0 0 20px rgba(255, 59, 92, 0.75) !important;
+}
+
+.visualizer-container.cc-typo-flash .segment.active,
+.visualizer-container.cc-typo-flash .stick-point {
+  background: rgba(255, 59, 92, 0.8) !important;
+  border-color: #ff99aa !important;
+}
+
+.cc-gutter-error-flash {
+  color: #ff6b8b !important;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(255, 59, 92, 0.55);
+}
+
+.cc-gutter-surge-flash {
+  color: #ffd700 !important;
+  font-weight: 700;
+  text-shadow: 0 0 10px rgba(255, 215, 0, 0.55);
+}
+
+.custom-editor:has(.cc-shell) {
+  padding: 0.75rem 1.5rem !important;
+  overflow: hidden;
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+}
+
+.cc-shell {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.cc-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 0.88rem;
+  color: #ddd;
+  flex-shrink: 0;
+}
+
+.cc-hud-title {
+  font-weight: 700;
+  color: #fff;
+  font-family: var(--app-font);
+}
+
+.cc-hud-diff {
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+.cc-hud-wpm {
+  color: #43e97b;
+  font-weight: 700;
+}
+
+.cc-hud-errors {
+  color: #fda4af;
+}
+
+.cc-hud-score {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.cc-zone-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+
+.cc-zone-2x {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+}
+
+.cc-zone-3x {
+  background: rgba(250, 204, 21, 0.24);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.35);
+}
+
+.cc-ready-pill {
+  margin-left: auto;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.cc-surge-pill {
+  margin-left: auto;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(255, 215, 0, 0.25);
+  color: #ffd700;
+  border: 1px solid rgba(255, 215, 0, 0.65);
+}
+
+.cc-shell:not(.cc-surge-flash) .cc-surge-pill {
+  display: none;
+}
+
+.cc-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 1.25rem;
+}
+
+.cc-danger-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 20%;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  border-top: 3px solid rgba(255, 59, 92, 0.95);
+  background: linear-gradient(
+    to bottom,
+    rgba(220, 38, 68, 0.42),
+    rgba(220, 38, 68, 0.14) 55%,
+    rgba(220, 38, 68, 0)
+  );
+  transition: opacity 100ms linear;
+}
+
+.cc-surge-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  border: 2px solid rgba(255, 215, 0, 0);
+  background: radial-gradient(circle at 50% 85%, rgba(255, 215, 0, 0.24), transparent 65%);
+  transition: opacity 140ms ease-out;
+}
+
+.cc-shell.cc-surge-flash .cc-surge-overlay {
+  opacity: 1;
+  border-color: rgba(255, 215, 0, 0.72);
+}
+
+.cc-track {
+  position: relative;
+  will-change: transform;
+}
+
+.cc-line-pair {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border-left: 3px solid transparent;
+  font-family: var(--app-font);
+  font-size: clamp(16px, 0.9em, 24px);
+  line-height: 1.3;
+  white-space: pre;
+}
+
+.cc-line-active {
+  background: rgba(255, 255, 255, 0.05);
+  border-left-color: var(--color-accent);
+}
+
+.cc-line-completed {
+  opacity: 0.45;
+}
+
+.cc-line-typo .cc-input-line {
+  background: rgba(255, 59, 92, 0.18);
+  box-shadow: inset 0 -2px 0 #ff3b5c;
+}
+
+.cc-cursor-typo {
+  background: #ff3b5c !important;
+  box-shadow: 0 0 8px #ff3b5c !important;
+}
+
+.cc-prompt-line {
+  color: rgba(255, 255, 255, 0.88);
+  letter-spacing: 0.01em;
+}
+
+.cc-prompt-done {
+  color: #86efac;
+}
+
+.cc-input-line {
+  min-height: 1.35em;
+  color: #fff;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.22);
+}
+
+.cc-line-active .cc-input-line {
+  border-bottom-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cc-typed-done {
+  color: #43e97b;
+}
+
+.cc-blank-clue {
+  display: inline-block;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.16);
+  border-bottom: 2px solid #38bdf8;
+  color: #bae6fd;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 0.82em;
+}
+
+.cc-blank-empty {
+  display: inline-block;
+  color: rgba(255, 255, 255, 0.35);
+  border-bottom: 2px dashed rgba(255, 255, 255, 0.45);
+  padding: 0 2px;
 }

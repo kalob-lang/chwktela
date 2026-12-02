@@ -249,6 +249,7 @@ function updateCheckIndicator() {
   }
 
   if (storySolver?.isPlaying?.()) {
+    const isCaptainCrawl = Boolean(storySolver?.isPlayingCaptainCrawl?.());
     if (checkBtn) {
       checkBtn.style.display = (focusManager.mode === 'OVERVIEW' || focusManager.mode === 'EDITOR') ? 'flex' : 'none';
       const invalidBlanks = storySolver.countTotalBlankErrors();
@@ -260,7 +261,7 @@ function updateCheckIndicator() {
     }
 
     if (connEl) {
-      if (focusManager.mode === 'OVERVIEW') {
+      if (!isCaptainCrawl && focusManager.mode === 'OVERVIEW') {
         connEl.style.display = 'flex';
         const status = storySolver.getConnectionsStatus();
         const colorCls = status.colorState === 'green'
@@ -520,6 +521,7 @@ storySolver = new StorySolverGame({
   levelSubmitModal,
   storyCompleteModal,
   showNotification: (msg) => showNotification(msg),
+  updateStatusText: (m) => updateStatusText(m),
   onIndicatorsUpdate: () => {
     updateCheckIndicator();
     updateStatusText(focusManager.mode);
@@ -533,7 +535,11 @@ gameMenu.onConfigChange = (cfg) => {
   storySolver.setSettings(cfg);
 };
 gameMenu.onAction = (action, cfg) => {
-  if (action === 'story_solver' || action === 'exit_level') {
+  if (action === 'story_solver') {
+    storySolver.enterLevelBrowser(cfg, 'story_solver');
+  } else if (action === 'captain_crawl') {
+    storySolver.enterLevelBrowser(cfg, 'captain_crawl');
+  } else if (action === 'exit_level') {
     storySolver.enterLevelBrowser(cfg);
   } else if (action === 'exit_game') {
     storySolver.exitGame();
@@ -636,6 +642,10 @@ focusManager.onChange = (mode) => {
     }
   }
 
+  if (mode !== 'EDITOR' && storySolver?.isPlayingCaptainCrawl?.()) {
+    storySolver.captainCrawl?.resetTickClock?.();
+  }
+
   if (mode === 'GUTTER') {
     gutterMode.activate();
   } else {
@@ -733,13 +743,22 @@ function updateStatusText(mode) {
             </span>
         `;
   } else if (mode === 'EDITOR') {
-    const part = bookManager.getCurrentPart();
-    if (part) {
-      html = `
+    if (storySolver?.isPlayingCaptainCrawl?.()) {
+      const flash = storySolver.captainCrawl?.getGutterFlashInfo?.();
+      if (flash && flash.message) {
+        html = `<span class="notification-persistent cc-gutter-${flash.kind}-flash">${flash.message}</span>`;
+      } else {
+        html = `<span class="notification-persistent">${storySolver.captainCrawl?.getStatusSummaryText?.() || ''}</span>`;
+      }
+    } else {
+      const part = bookManager.getCurrentPart();
+      if (part) {
+        html = `
             <span class="notification-persistent" style="font-family: var(--app-font);">
                <strong style="color:var(--color-accent)">${bookManager.bookName}</strong> &mdash; ${part.name} <span style="color: #888;">(${part.x} . ${part.y})</span>
             </span>
           `;
+      }
     }
   } else if (mode === 'CALIBRATION') {
     html = `
@@ -1436,9 +1455,19 @@ window.addEventListener('request-citation-insert', (e) => {
 function loop() {
   requestAnimationFrame(loop);
 
-  if (!document.hasFocus()) return;
+  if (!document.hasFocus()) {
+    storySolver?.captainCrawl?.resetTickClock?.();
+    return;
+  }
 
   const gamepad = gamepadManager.getActiveGamepad();
+
+  if (storySolver?.isPlayingCaptainCrawl?.() && focusManager.mode === 'EDITOR') {
+    storySolver.stepSimulation(performance.now(), gamepad || null);
+  } else {
+    storySolver?.captainCrawl?.resetTickClock?.();
+  }
+
   if (!gamepad) {
     if (focusManager.mode !== 'DIALOG_CONFIRM' && focusManager.mode !== 'OVERVIEW') {
       // visualizer.renderWaiting(); // optional

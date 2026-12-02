@@ -118,25 +118,30 @@ Hold both **LT + RT** to access the `PUNCTUATION` layers defined by the active w
   - **South (A)**: Exit `FINDING` mode and enter `EDITOR` mode immediately at the target match location.
   - **Start**: Exit `FINDING` mode and return to `SEARCH_MENU`.
 
-### Games Menu & Story Solver (`GAME_MENU`)
+### Games Menu, Story Solver & Captain Crawl (`GAME_MENU`)
 - **Open**: Click the space-awesome icon (`fa-brands fa-space-awesome`) to the left of the gamepad icon in the bottom bar (turns blue while a game is active).
 - **Settings**:
-  - **Connections**: `Orthogonal Only` (4 neighbors) vs `Orthogonal & Diagonal` (8 neighbors).
-  - **Blanks**: Ghost text display inside fill-in-the-blanks (`Answer`, `Clue`, or `Empty`).
-  - **Writing System**: Select which script's level pack (`src/games/storySolverLevels*.json`, such as `Latin` or `Abugida`) to browse and play.
-  - **Play Story Solver / Exit Level**: Opens the Level Browser (`Play Story Solver`), or exits an active level back to the Level Browser (`Exit Level`).
+  - **Connections**: `Orthogonal Only` (4 neighbors) vs `Orthogonal & Diagonal` (8 neighbors) for Story Solver.
+  - **Crawl Difficulty**: Target scroll speed for Captain Crawl (`Easy`: 8 WPM, `Medium`: 16 WPM, `Hard`: 26 WPM).
+  - **Blanks**: `Answer`, `Clue`, or `Empty`. In Story Solver, controls ghost text in blanks; in Captain Crawl, `Answer` renders complete sentences, `Clue` shows hints inline where typed words go, and `Empty` shows blank spaces deduced from context.
+  - **Writing System**: Select which script's level pack (`src/games/gameLevels*.json`, such as `Latin` or `Abugida`) to browse and play.
+  - **Play Story Solver / Play Captain Crawl / Exit Level**: Opens the Level Browser for Story Solver or Captain Crawl, or exits an active level back to the Level Browser (`Exit Level`).
 - **Level Browser (`OVERVIEW`)**:
-  - Levels use simple text syntax: part name on line 1, body below, `[answer|clue]` fill-in-the-blanks, and `---` on its own line between parts.
+  - Both games share the same levels using simple text syntax: part name on line 1, body below, `[answer|clue]` fill-in-the-blanks, and `---` on its own line between parts.
   - **South (A)**: Play an existing level, or open an empty cell in standard Editor Mode to author a new level.
   - **West (X) Hold**: Open an existing level in Editor Mode to edit it instead of deleting.
   - **East (B)**: Submit the selected level to GitHub (`kalob-lang/chwktela`) as a pre-filled Issue ticket or web PR edit.
-  - **Badges**: Lower-left silver `+` (`fa-plus`) after beating in Orthogonal Only mode; gold `*` (`fa-asterisk`) after beating in Orthogonal & Diagonal mode.
-- **Level Player (`OVERVIEW` & `EDITOR`)**:
+  - **Badges**: Story Solver shows silver `+` (`fa-plus`, Orthogonal) or gold `*` (`fa-asterisk`, Diagonal); Captain Crawl shows bronze, silver, or gold trophy (`fa-trophy`) badges for hitting Easy (8 WPM), Medium (16 WPM), or Hard (26 WPM) speeds.
+- **Story Solver Player (`OVERVIEW` & `EDITOR`)**:
   - Splits levels on `---` and scrambles them into a gapless Hamiltonian knot over exact `N` occupied cells via Backbite (supporting primes like 7, 11, 13).
   - In `OVERVIEW`, arriving/leaving citations render as glowing blue lines with animated start-to-finish pulses regardless of correctness; delete and rename controls are disabled.
   - In `OVERVIEW`, `fa-square-share-nodes` next to the spellcheck icon turns red (`0` correct) &rarr; yellow (with count badge) &rarr; green (all citations correct). In both `OVERVIEW` and `EDITOR`, the spellcheck icon counts empty/incorrect/misspelled blanks and turns green when all blanks are solved.
   - In `EDITOR`, only citation slots (`citation-arriving`, `citation-leaving`) and fill-in-the-blank slots are editable; D-Pad jumps between them in order. Press **Select** on a citation slot to cite an allowed neighbor in `OVERVIEW` with **B** (which automatically syncs the reciprocal arriving/leaving citation on the partner part), **LB** / **X** on a citation slot to clear the connection on both parts, **Y+B** to follow a citation, and **Select + D-Pad** to switch adjacent parts.
   - Completing all connections and blanks zooms out in `OVERVIEW`, plays a sparkly pulse across the solved path, and displays elapsed time and total mistakes.
+- **Captain Crawl Player (`EDITOR`)**:
+  - Strips part titles and `---` separators, merges all parts into one continuous story, and word-wraps uniformly (~32 chars per line) in a double-spaced prompt + editable line layout.
+  - Scrolling stays frozen until the first character is typed. Mistakes use **non-advancing typo lock** (flashing red on the visualizer wheel and gutter status bar with a light buzz while holding the cursor in place so no Backspace is needed).
+  - Staying in the bottom half of the viewport activates `2x` / `3x` **Zone Multipliers**, and finishing a line at the bottom edge triggers a **Surge Bonus** (bonus score + page jump down + gold flash + rumble). Unfinished lines entering the top 20% trigger a crimson top-border urgency wash and rhythmic rumble pulse; if the active unfinished prompt line scrolls off and truncates at the top edge, the run ends in Game Over.
 
 ### Spellcheck (`SPELLCHECK_MENU` & `CHECKING` Modes)
 - **Enable**: Toggle **Spellcheck** in Settings. When enabled, the Check Mode icon (`fa-circle-check` / `fa-circle-exclamation`) appears next to the Case Mode icon in the bottom bar (with a lower-right error count badge in Editor Mode).
@@ -227,7 +232,7 @@ Spellchecking and `kalob-spell` operate on Latin Kalob lexemes. Whenever you add
    - `toLatinWithMap(text)` *(recommended for scripts with multi-character glyphs, combining marks, or delimiters)*: Returns `{ text, spanMap }`, where each index `i` of the returned Latin `text` maps to `{ start, end }` in the original script string so red error boxes and replacements (`RB`, `X`, `A`, `B`, `LB`) align cleanly to the original glyphs. If omitted, `ScriptRegistry` wraps `toLatin` with a fallback span map.
    - `fromLatin(latinText)`: Converts Latin correction suggestions from `kalob-spell` back into the target script for the Checking Mode dropdown and replacement.
 
-4. **Story Solver Levels (`src/games/storySolverLevels<Name>.json`)**: To support a custom script in Story Solver's **Writing System** selector, add `src/games/storySolverLevels<Name>.json` with `"metadata": { "writingSystem": "<Name>", "font": "<Font>" }` and translated level parts (matching `src/games/storySolverLevels.json` / `src/games/storySolverLevelsAbugida.json`).
+4. **Game Levels (`src/games/gameLevels<Name>.json`)**: To support a custom script in Story Solver and Captain Crawl's **Writing System** selector, add `src/games/gameLevels<Name>.json` with `"metadata": { "writingSystem": "<Name>", "font": "<Font>" }` and translated level parts (matching `src/games/gameLevels.json` / `src/games/gameLevelsAbugida.json`).
 
 #### Built-in `Abugida` Converter (`src/scripts/AbugidaScript.js`)
 - **Latin → Abugida (`convertToAbugida` / `convertToCypher` / `convertChunk`)**: Uses the sequential cypher and combining vowel diacritic maps (`cypherMap`, `vowelDiac`), inserting onset anchor `ı` for vowel-initial syllables and applying the `:` shortcut for onset `u` (`ı\u0308` → `:`).

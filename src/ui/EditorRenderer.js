@@ -84,6 +84,11 @@ export class EditorRenderer {
             pendingHtml = `<span class="pending-text">${open}${esc(pending)}${close}</span>`;
         }
 
+        if (renderOptions.captainCrawlRender) {
+            renderOptions.captainCrawlRender(this.container, pendingHtml);
+            return;
+        }
+
         if (renderOptions.gamePartView) {
             this._renderGamePartView(renderOptions.gamePartView, pendingHtml);
             return;
@@ -288,7 +293,7 @@ export class EditorRenderer {
         const scrollTarget =
             this.container.querySelector('.search-match-active') ||
             this.container.querySelector('.cursor');
-        if (scrollTarget) {
+        if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
             scrollTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
     }
@@ -390,7 +395,7 @@ export class EditorRenderer {
             this.container.querySelector('.game-blank-active') ||
             this.container.querySelector('.game-cite-active') ||
             this.container.querySelector('.cursor');
-        if (scrollTarget) {
+        if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
             scrollTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
     }

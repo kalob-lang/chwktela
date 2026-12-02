@@ -101,4 +101,26 @@ export class Visualizer {
             }
         }
     }
+
+    /**
+     * Briefly flash the visualizer wheel red on a Captain Crawl typo.
+     */
+    flashError(char = '', durationMs = 260) {
+        if (!this.container) return;
+        if (this._errorFlashTimer) {
+            clearTimeout(this._errorFlashTimer);
+            this._errorFlashTimer = null;
+        }
+        this.container.classList.add('cc-typo-flash');
+        if (char) {
+            this.container.dataset.typoChar = char;
+        }
+        this._errorFlashTimer = setTimeout(() => {
+            this._errorFlashTimer = null;
+            this.container?.classList.remove('cc-typo-flash');
+            if (this.container?.dataset) {
+                delete this.container.dataset.typoChar;
+            }
+        }, durationMs);
+    }
 }

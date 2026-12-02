@@ -261,7 +261,16 @@ export class GridOverview {
                     let gameBadgeHtml = '';
                     if (isGameBrowser) {
                         const prog = this.storySolver.getLevelProgress?.(key);
-                        if (prog?.diagonal) {
+                        if (prog?.gameType === 'captain_crawl') {
+                            const wpmLabel = prog.bestWpm ? ` (Best: ${Math.round(prog.bestWpm)} WPM)` : '';
+                            if (prog.trophy === 'gold') {
+                                gameBadgeHtml = `<div class="grid-game-badge grid-game-badge-gold" title="Captain Crawl Gold Trophy${wpmLabel}"><i class="fa-solid fa-trophy"></i></div>`;
+                            } else if (prog.trophy === 'silver') {
+                                gameBadgeHtml = `<div class="grid-game-badge grid-game-badge-silver" title="Captain Crawl Silver Trophy${wpmLabel}"><i class="fa-solid fa-trophy"></i></div>`;
+                            } else if (prog.trophy === 'bronze') {
+                                gameBadgeHtml = `<div class="grid-game-badge grid-game-badge-bronze" title="Captain Crawl Bronze Trophy${wpmLabel}"><i class="fa-solid fa-trophy"></i></div>`;
+                            }
+                        } else if (prog?.diagonal) {
                             gameBadgeHtml = '<div class="grid-game-badge grid-game-badge-gold" title="Solved in Orthogonal & Diagonal"><i class="fa-solid fa-asterisk"></i></div>';
                         } else if (prog?.ortho) {
                             gameBadgeHtml = '<div class="grid-game-badge grid-game-badge-silver" title="Solved in Orthogonal Only"><i class="fa-solid fa-plus"></i></div>';

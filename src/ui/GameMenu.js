@@ -1,7 +1,13 @@
 import { SubMenu } from './SubMenu.js';
-import { getAvailableStoryWritingSystems } from '../games/storyLevels.js';
+import { getAvailableGameWritingSystems } from '../games/gameLevels.js';
 
 export const GAME_SETTINGS_STORAGE_KEY = 'chwktela_game_settings';
+
+export const CAPTAIN_CRAWL_TARGET_WPM = {
+    Easy: 8,
+    Medium: 16,
+    Hard: 26,
+};
 
 export class GameMenu extends SubMenu {
     constructor() {
@@ -10,10 +16,12 @@ export class GameMenu extends SubMenu {
         this.onConfigChangeCallback = null;
         this.isInGame = false;
         this.isPlayingLevel = false;
-        this.availableWritingSystems = getAvailableStoryWritingSystems();
+        this.activeGame = 'story_solver';
+        this.availableWritingSystems = getAvailableGameWritingSystems();
 
         this.config = {
             connections: 'Orthogonal Only', // 'Orthogonal Only' | 'Orthogonal & Diagonal'
+            difficulty: 'Easy', // 'Easy' | 'Medium' | 'Hard'
             blanks: 'Answer', // 'Answer' | 'Clue' | 'Empty'
             writingSystem: this.availableWritingSystems[0] || 'Latin',
         };
@@ -30,6 +38,9 @@ export class GameMenu extends SubMenu {
             const parsed = JSON.parse(raw);
             if (['Orthogonal Only', 'Orthogonal & Diagonal'].includes(parsed.connections)) {
                 this.config.connections = parsed.connections;
+            }
+            if (['Easy', 'Medium', 'Hard'].includes(parsed.difficulty)) {
+                this.config.difficulty = parsed.difficulty;
             }
             if (['Answer', 'Clue', 'Empty'].includes(parsed.blanks)) {
                 this.config.blanks = parsed.blanks;
@@ -55,27 +66,42 @@ export class GameMenu extends SubMenu {
         this.setGameState({ isActive: inGame, isPlaying: this.isPlayingLevel });
     }
 
-    setGameState({ isActive = false, isPlaying = false } = {}) {
+    setGameState({ isActive = false, isPlaying = false, gameType = null } = {}) {
         this.isInGame = Boolean(isActive);
         this.isPlayingLevel = Boolean(isPlaying);
+        if (gameType) {
+            this.activeGame = gameType;
+        } else if (!isActive) {
+            this.activeGame = 'story_solver';
+        }
         this._buildOptions();
         if (this.isOpen) this.render();
     }
 
     _buildOptions() {
-        const primaryAction = this.isPlayingLevel
-            ? {
-                key: 'exit_level',
-                label: 'Exit Level',
-                type: 'action',
-                icon: '<i class="fa-solid fa-arrow-left"></i>',
-            }
-            : {
-                key: 'story_solver',
-                label: 'Play Story Solver',
-                type: 'action',
-                icon: '<i class="fa-brands fa-space-awesome"></i>',
-            };
+        const primaryActions = this.isPlayingLevel
+            ? [
+                {
+                    key: 'exit_level',
+                    label: 'Exit Level',
+                    type: 'action',
+                    icon: '<i class="fa-solid fa-arrow-left"></i>',
+                },
+            ]
+            : [
+                {
+                    key: 'story_solver',
+                    label: 'Play Story Solver',
+                    type: 'action',
+                    icon: '<i class="fa-brands fa-space-awesome"></i>',
+                },
+                {
+                    key: 'captain_crawl',
+                    label: 'Play Captain Crawl',
+                    type: 'action',
+                    icon: '<i class="fa-solid fa-scroll"></i>',
+                },
+            ];
 
         this.options = [
             {
@@ -83,6 +109,12 @@ export class GameMenu extends SubMenu {
                 label: 'Connections',
                 type: 'select',
                 values: ['Orthogonal Only', 'Orthogonal & Diagonal'],
+            },
+            {
+                key: 'difficulty',
+                label: 'Crawl Difficulty',
+                type: 'select',
+                values: ['Easy', 'Medium', 'Hard'],
             },
             {
                 key: 'blanks',
@@ -96,12 +128,12 @@ export class GameMenu extends SubMenu {
                 type: 'select',
                 values: this.availableWritingSystems,
             },
-            primaryAction,
+            ...primaryActions,
             ...(this.isInGame
                 ? [
                     {
                         key: 'exit_game',
-                        label: 'Exit Story Solver',
+                        label: this.activeGame === 'captain_crawl' ? 'Exit Captain Crawl' : 'Exit Story Solver',
                         type: 'action',
                         icon: '<i class="fa-solid fa-door-open"></i>',
                     },
@@ -194,10 +226,15 @@ export class GameMenu extends SubMenu {
 
     renderItemContent(opt) {
         if (opt.type === 'select') {
+            const val = this.config[opt.key];
+            const displayVal =
+                opt.key === 'difficulty' && CAPTAIN_CRAWL_TARGET_WPM[val]
+                    ? `${val} (${CAPTAIN_CRAWL_TARGET_WPM[val]} WPM)`
+                    : val;
             return `
                 <span class="settings-label">${opt.label}</span>
                 <span style="flex:1;"></span>
-                <span class="settings-value">${this.config[opt.key]}</span>
+                <span class="settings-value">${displayVal}</span>
             `;
         }
         return super.renderItemContent(opt);

@@ -1,8 +1,9 @@
 import {
-    getAvailableStoryWritingSystems,
-    getStoryLevelsBook,
-    getStoryLevelsFileName,
-} from './storyLevels.js';
+    getAvailableGameWritingSystems,
+    getGameLevelsBook,
+    getGameLevelsFileName,
+} from './gameLevels.js';
+import { CaptainCrawlGame } from './CaptainCrawl.js';
 import { generateHamiltonianKnot, isNeighborCoord } from './backbite.js';
 import { evaluateBlankState, parseStoryLevel } from './storyParser.js';
 import { TextEntryMode } from '../modes/TextEntryMode.js';
@@ -27,21 +28,38 @@ export class StorySolverGame extends TextEntryMode {
         this.levelSubmitModal = deps.levelSubmitModal;
         this.storyCompleteModal = deps.storyCompleteModal;
         this.showNotification = deps.showNotification;
+        this.updateStatusText = deps.updateStatusText;
         this.onIndicatorsUpdate = deps.onIndicatorsUpdate;
         this.onExitGame = deps.onExitGame;
 
         this.phase = 'inactive'; // 'inactive' | 'browser' | 'authoring' | 'playing'
+        this.activeGameType = 'story_solver'; // 'story_solver' | 'captain_crawl'
         this.savedUserBook = null;
-        this.browserBookName = getStoryLevelsBook('Latin').bookName || 'Story Solver Levels';
+        this.browserBookName = getGameLevelsBook('Latin').bookName || 'Game Levels';
 
         const defaultWritingSystem =
-            this.gameMenu?.config?.writingSystem || getAvailableStoryWritingSystems()[0] || 'Latin';
+            this.gameMenu?.config?.writingSystem || getAvailableGameWritingSystems()[0] || 'Latin';
 
         this.settings = {
             connections: this.gameMenu?.config?.connections || 'Orthogonal Only',
+            difficulty: this.gameMenu?.config?.difficulty || 'Easy',
             blanks: this.gameMenu?.config?.blanks || 'Answer',
             writingSystem: defaultWritingSystem,
         };
+
+        this.captainCrawl = new CaptainCrawlGame({
+            bookManager: this.bookManager,
+            focusManager: this.focusManager,
+            gamepadManager: this.gamepadManager,
+            renderer: this.renderer,
+            typingEngine: this.typingEngine,
+            visualizer: this.visualizer,
+            showNotification: this.showNotification,
+            updateStatusText: this.updateStatusText,
+            onIndicatorsUpdate: this.onIndicatorsUpdate,
+            onComplete: (summary) => this._handleCaptainCrawlEnd(summary),
+            onGameOver: (summary) => this._handleCaptainCrawlEnd(summary),
+        });
 
         this.progress = this._loadProgress();
         this.customLevelsByScript = {};
@@ -70,8 +88,12 @@ export class StorySolverGame extends TextEntryMode {
         return this.phase === 'playing';
     }
 
+    isPlayingCaptainCrawl() {
+        return this.phase === 'playing' && this.activeGameType === 'captain_crawl';
+    }
+
     _resolveWritingSystem(writingSystem) {
-        const available = getAvailableStoryWritingSystems();
+        const available = getAvailableGameWritingSystems();
         if (writingSystem && available.includes(writingSystem)) {
             return writingSystem;
         }
@@ -82,12 +104,15 @@ export class StorySolverGame extends TextEntryMode {
         if (newSettings.connections) {
             this.settings.connections = newSettings.connections;
         }
+        if (newSettings.difficulty) {
+            this.settings.difficulty = newSettings.difficulty;
+        }
         if (newSettings.blanks) {
             this.settings.blanks = newSettings.blanks;
-            if (this.playState) {
+            if (this.playState && !this.isPlayingCaptainCrawl()) {
                 this.playState.blanks = newSettings.blanks;
             }
-            if (this.isPlaying() && this.focusManager?.mode === 'EDITOR') {
+            if (this.isPlaying() && !this.isPlayingCaptainCrawl() && this.focusManager?.mode === 'EDITOR') {
                 this.renderActivePart();
             }
         }
@@ -148,6 +173,9 @@ export class StorySolverGame extends TextEntryMode {
     }
 
     getLevelProgress(levelKey, writingSystem = this.settings?.writingSystem || 'Latin') {
+        if (this.activeGameType === 'captain_crawl') {
+            return this.captainCrawl?.getLevelProgress?.(levelKey, writingSystem) || null;
+        }
         const progressKey = this._getProgressKey(levelKey, writingSystem);
         return this.progress?.[progressKey] || null;
     }
@@ -203,7 +231,7 @@ export class StorySolverGame extends TextEntryMode {
 
     _buildMergedBrowserBookData(writingSystem = this.settings?.writingSystem || 'Latin') {
         const ws = this._resolveWritingSystem(writingSystem);
-        const defaultLevelsBook = getStoryLevelsBook(ws);
+        const defaultLevelsBook = getGameLevelsBook(ws);
         const defaultParts = defaultLevelsBook.parts || {};
         const customLevels =
             ws === (this.settings?.writingSystem || 'Latin')
@@ -237,7 +265,7 @@ export class StorySolverGame extends TextEntryMode {
     _loadBrowserBookIntoManager(writingSystem = this.settings?.writingSystem || 'Latin') {
         const ws = this._resolveWritingSystem(writingSystem);
         const browserBook = this._buildMergedBrowserBookData(ws);
-        const htzName = getStoryLevelsFileName(ws).replace(/\.json$/i, '.htz');
+        const htzName = getGameLevelsFileName(ws).replace(/\.json$/i, '.htz');
         this.bookManager.loadBook(browserBook, htzName);
         this._applyEnvironmentMetadata(browserBook.metadata);
 
@@ -265,7 +293,7 @@ export class StorySolverGame extends TextEntryMode {
         if (!this.isBrowsingOrAuthoring() || !this.bookManager) return;
 
         const ws = this._resolveWritingSystem(this.settings?.writingSystem);
-        const defaultLevelsBook = getStoryLevelsBook(ws);
+        const defaultLevelsBook = getGameLevelsBook(ws);
         const defaultParts = defaultLevelsBook.parts || {};
         const currentParts = this.bookManager.getAllParts() || {};
         const updatedCustom = {};
@@ -323,12 +351,19 @@ export class StorySolverGame extends TextEntryMode {
         }
     }
 
-    enterLevelBrowser(initialSettings = null) {
+    enterLevelBrowser(initialSettings = null, gameType = null) {
         if (initialSettings) {
             this.setSettings(initialSettings, { reloadBrowser: false });
         }
         this._clearVictoryTimer();
         this._ensureSavedUserBook();
+        this.captainCrawl?.stop?.();
+
+        if (gameType) {
+            this.activeGameType = gameType;
+        } else if (!this.activeGameType) {
+            this.activeGameType = 'story_solver';
+        }
 
         const activeWs = this._resolveWritingSystem(this.settings.writingSystem);
         this.partStates.clear();
@@ -339,7 +374,11 @@ export class StorySolverGame extends TextEntryMode {
         this._loadBrowserBookIntoManager(activeWs);
 
         this._syncOverviewInput(this.gameMenu?.lastInput || null);
-        this.gameMenu?.setGameState?.({ isActive: true, isPlaying: false });
+        this.gameMenu?.setGameState?.({
+            isActive: true,
+            isPlaying: false,
+            gameType: this.activeGameType,
+        });
         this.focusManager.setMode('OVERVIEW');
         this.gridOverview?.updateView?.(true);
         this.onIndicatorsUpdate?.();
@@ -347,10 +386,12 @@ export class StorySolverGame extends TextEntryMode {
 
     exitGame() {
         this._clearVictoryTimer();
+        this.captainCrawl?.stop?.();
         this.storyCompleteModal?.close?.(false);
         this.levelSubmitModal?.close?.(false);
 
         this.phase = 'inactive';
+        this.activeGameType = 'story_solver';
         this.partStates.clear();
         this.playState = null;
         this.pendingCitationSlot = null;
@@ -371,7 +412,11 @@ export class StorySolverGame extends TextEntryMode {
             if (this.overviewMode) this.overviewMode.zoomLevel = 1.0;
         }
 
-        this.gameMenu?.setGameState?.({ isActive: false, isPlaying: false });
+        this.gameMenu?.setGameState?.({
+            isActive: false,
+            isPlaying: false,
+            gameType: 'story_solver',
+        });
         this.focusManager.setMode('EDITOR');
         const part = this.bookManager?.getCurrentPart?.();
         if (part && this.renderer) {
@@ -438,7 +483,7 @@ export class StorySolverGame extends TextEntryMode {
             name: part.name || `Level ${key}`,
             content: part.content || '',
             writingSystem: ws,
-            levelsFileName: getStoryLevelsFileName(ws),
+            levelsFileName: getGameLevelsFileName(ws),
         });
         this.levelSubmitModal.open(initialInput);
         this.focusManager.setMode('GAME_MODAL');
@@ -502,6 +547,7 @@ export class StorySolverGame extends TextEntryMode {
         }
         this._clearVictoryTimer();
         this._ensureSavedUserBook();
+        this.captainCrawl?.stop?.();
 
         const activeWs = this._resolveWritingSystem(this.settings.writingSystem);
         const browserBook = this._buildMergedBrowserBookData(activeWs);
@@ -509,6 +555,10 @@ export class StorySolverGame extends TextEntryMode {
         if (!levelPart) {
             this.showNotification?.('Level not found');
             return false;
+        }
+
+        if (this.activeGameType === 'captain_crawl') {
+            return this._startCaptainCrawlLevel(levelKey, levelPart, browserBook, activeWs);
         }
 
         const { parts: parsedParts } = parseStoryLevel(levelPart.content || '', levelPart.name || 'Part');
@@ -626,11 +676,109 @@ export class StorySolverGame extends TextEntryMode {
         }
 
         this._syncOverviewInput();
-        this.gameMenu?.setGameState?.({ isActive: true, isPlaying: true });
+        this.gameMenu?.setGameState?.({ isActive: true, isPlaying: true, gameType: 'story_solver' });
         this.focusManager.setMode('OVERVIEW');
         this.gridOverview?.updateView?.(true);
         this.onIndicatorsUpdate?.();
         return true;
+    }
+
+    _startCaptainCrawlLevel(levelKey, levelPart, browserBook, activeWs) {
+        const levelWritingSystem = levelPart.writingSystem || browserBook.metadata?.writingSystem || activeWs || 'Latin';
+        const levelMeta = {
+            font: 'Courier New',
+            ...(browserBook.metadata || {}),
+            writingSystem: levelWritingSystem,
+        };
+
+        this.partStates.clear();
+        this.pendingCitationSlot = null;
+
+        if (this.bookManager) {
+            this.bookManager.loadBook({
+                bookName: levelPart.name || 'Captain Crawl',
+                metadata: levelMeta,
+                parts: {
+                    '0,0': {
+                        name: levelPart.name || 'Captain Crawl',
+                        content: '',
+                        cursor: 0,
+                    },
+                },
+            }, `crawl_${levelKey.replace(',', '_')}.htz`);
+            this.bookManager.selectPart(0, 0);
+        }
+        this._applyEnvironmentMetadata(levelMeta);
+
+        this.playState = {
+            levelKey,
+            levelName: levelPart.name || `Level ${levelKey}`,
+            writingSystem: activeWs,
+            levelWritingSystem,
+            gameType: 'captain_crawl',
+            difficulty: this.settings.difficulty,
+            blanks: this.settings.blanks,
+            completed: false,
+        };
+        this.phase = 'playing';
+
+        const started = this.captainCrawl.startLevel({
+            levelKey,
+            levelName: this.playState.levelName,
+            writingSystem: activeWs,
+            rawContent: levelPart.content || '',
+            settings: {
+                difficulty: this.settings.difficulty,
+                blanks: this.settings.blanks,
+            },
+        });
+
+        if (!started) {
+            this.phase = 'browser';
+            this.playState = null;
+            this._loadBrowserBookIntoManager(activeWs);
+            return false;
+        }
+
+        this.gameMenu?.setGameState?.({
+            isActive: true,
+            isPlaying: true,
+            gameType: 'captain_crawl',
+        });
+        this.focusManager.setMode('EDITOR');
+        this.resetEditorState();
+        this.renderActivePart();
+        this.onIndicatorsUpdate?.();
+        return true;
+    }
+
+    _handleCaptainCrawlEnd(summary) {
+        if (!this.isPlayingCaptainCrawl() || !this.playState) return;
+        this.playState.completed = true;
+        this.onIndicatorsUpdate?.();
+
+        const showResultModal = () => {
+            if (!this.isPlayingCaptainCrawl() || !this.storyCompleteModal) return;
+            const gp = this.gamepadManager?.getActiveGamepad?.();
+            const currentInput = (gp && this.typingEngine?.mapper) ? this.typingEngine.mapper.map(gp) : null;
+            this.storyCompleteModal.setSummary(summary);
+            this.storyCompleteModal.open(currentInput);
+            this.focusManager.setMode('GAME_MODAL');
+        };
+
+        if (this.victoryModalDelayMs <= 0) {
+            showResultModal();
+        } else {
+            this._clearVictoryTimer();
+            const modalDelay = Math.min(this.victoryModalDelayMs, 350);
+            this._victoryTimer = setTimeout(showResultModal, modalDelay);
+        }
+    }
+
+    stepSimulation(nowMs, gamepad = null) {
+        if (this.isPlayingCaptainCrawl()) {
+            this.captainCrawl.tickFrame(nowMs, gamepad);
+        }
     }
 
     _getPlayerWritingSystem() {
@@ -640,7 +788,7 @@ export class StorySolverGame extends TextEntryMode {
     _getLevelWritingSystem() {
         return (
             this.playState?.levelWritingSystem ||
-            getStoryLevelsBook(this.settings?.writingSystem).metadata?.writingSystem ||
+            getGameLevelsBook(this.settings?.writingSystem).metadata?.writingSystem ||
             'Latin'
         );
     }
@@ -733,6 +881,9 @@ export class StorySolverGame extends TextEntryMode {
     }
 
     countTotalBlankErrors() {
+        if (this.isPlayingCaptainCrawl()) {
+            return this.captainCrawl?.playState?.errors || 0;
+        }
         let total = 0;
         for (const key of this.partStates.keys()) {
             total += this.countPartBlankErrors(key);
@@ -839,6 +990,13 @@ export class StorySolverGame extends TextEntryMode {
 
     getEditorRenderOptions(partKey = this.bookManager?.currentPartKey) {
         if (!this.isPlaying()) return {};
+        if (this.isPlayingCaptainCrawl()) {
+            return {
+                disableSpellcheck: true,
+                captainCrawlRender: (container, pendingHtml) =>
+                    this.captainCrawl.renderIntoContainer(container, pendingHtml),
+            };
+        }
         const ps = this.partStates.get(partKey);
         if (!ps) return {};
 
@@ -898,12 +1056,24 @@ export class StorySolverGame extends TextEntryMode {
     }
 
     renderActivePart() {
+        if (this.isPlayingCaptainCrawl()) {
+            this.captainCrawl?.renderActivePart?.();
+            return;
+        }
         const part = this.bookManager?.getCurrentPart?.();
         if (!part || !this.renderer) return;
         this.renderer.render(part, null, this.isModifierHeld, this.getEditorRenderOptions());
     }
 
     resetEditorState() {
+        if (this.isPlayingCaptainCrawl()) {
+            this.isModifierHeld = false;
+            this.captainCrawl?._syncEnginePrefix?.();
+            this.captainCrawl?.resetTickClock?.();
+            const gp = this.gamepadManager?.getActiveGamepad?.();
+            if (gp && this.typingEngine) this.typingEngine.resetInputState(gp);
+            return;
+        }
         const ps = this.partStates.get(this.bookManager?.currentPartKey);
         this.lastButtons = {};
         this.lastDpad = { up: false, down: false, left: false, right: false };
@@ -949,9 +1119,13 @@ export class StorySolverGame extends TextEntryMode {
     }
 
     prepareOverviewFromEditor() {
-        if (!this.isPlaying()) return;
+        if (!this.isPlaying()) return false;
+        if (this.isPlayingCaptainCrawl()) {
+            this.enterLevelBrowser(null, 'captain_crawl');
+            return true;
+        }
         const ps = this.partStates.get(this.bookManager?.currentPartKey);
-        if (!ps) return;
+        if (!ps) return false;
 
         const slot = ps.slots[ps.activeSlotIndex];
         if (slot && slot.kind === 'blank') {
@@ -968,7 +1142,7 @@ export class StorySolverGame extends TextEntryMode {
     }
 
     switchAdjacentPart(dx, dy) {
-        if (!this.isPlaying()) return false;
+        if (!this.isPlaying() || this.isPlayingCaptainCrawl()) return false;
         const cur = this.bookManager?.getCurrentPart?.();
         if (!cur) return false;
 
@@ -1141,6 +1315,10 @@ export class StorySolverGame extends TextEntryMode {
 
     handleEditorInput(frameInput, gamepad) {
         if (!this.isPlaying() || !frameInput) return;
+        if (this.isPlayingCaptainCrawl()) {
+            this.captainCrawl.handleEditorInput(frameInput, gamepad);
+            return;
+        }
         const ps = this.partStates.get(this.bookManager?.currentPartKey);
         const part = this.bookManager?.getCurrentPart?.();
         if (!ps || !part || ps.slots.length === 0) return;
