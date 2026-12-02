@@ -196,6 +196,7 @@ export class StorySolverGame extends TextEntryMode {
         }
         if (typeof document !== 'undefined' && document.documentElement?.style) {
             document.documentElement.style.setProperty('--app-font', meta.font || 'Courier New');
+            document.documentElement.style.setProperty('--app-font-size', meta.fontSize || '24px');
         }
     }
 

@@ -1,5 +1,35 @@
 import { SubMenu } from './SubMenu.js';
 
+export const AVAILABLE_BOOK_FONTS = [
+    'Courier New',
+    'Arial',
+    'Charis SIL',
+    'Doulos SIL',
+    'Gentium Plus',
+    'Gentium Book Plus',
+    'DejaVu Sans',
+    'DejaVu Sans Condensed',
+    'DejaVu Sans Light',
+    'DejaVu Sans Mono',
+    'DejaVu Serif',
+    'DejaVu Serif Condensed',
+    'Noto Sans',
+    'Noto Serif',
+];
+
+export const AVAILABLE_BOOK_FONT_SIZES = [
+    '14px',
+    '16px',
+    '18px',
+    '20px',
+    '24px',
+    '28px',
+    '32px',
+    '36px',
+    '42px',
+    '48px',
+];
+
 export class BookMenu extends SubMenu {
     constructor() {
         super('book-menu-modal', 'Book Actions');
@@ -23,11 +53,8 @@ export class BookMenu extends SubMenu {
         const metadata = this.bookManager.metadata;
         const availableSystems = this.typingEngine ? this.typingEngine.getAvailableMappings() : ['Latin'];
 
-        // Fonts list - Hardcoded for now
-        const availableFonts = [
-            'Courier New', 'Arial', 'Charis SIL', 'Doulos SIL',
-            'Gentium Plus', 'Gentium Book Plus'
-        ];
+        const availableFonts = AVAILABLE_BOOK_FONTS;
+        const availableFontSizes = AVAILABLE_BOOK_FONT_SIZES;
 
         this.options = [
             { key: 'new', label: 'New Book', icon: '<i class="fa-solid fa-book-medical"></i>' },
@@ -36,6 +63,7 @@ export class BookMenu extends SubMenu {
             { key: 'rename_book', label: 'Rename Book', icon: '<i class="fa-solid fa-pen"></i>' },
             { key: 'writingSystem', label: 'Book Writing System', type: 'select', values: availableSystems, value: metadata.writingSystem },
             { key: 'font', label: 'Book Font', type: 'select', values: availableFonts, value: metadata.font },
+            { key: 'fontSize', label: 'Book Font Size', type: 'select', values: availableFontSizes, value: metadata.fontSize || '24px' },
             { key: 'done', label: 'Done', className: 'done-btn', icon: '<i class="fa-solid fa-check"></i>' }
         ];
     }
@@ -78,7 +106,10 @@ export class BookMenu extends SubMenu {
     adjustSelect(item, dir) {
         if (!this.bookManager) return;
 
-        const currIdx = item.values.indexOf(item.value);
+        let currIdx = item.values.indexOf(item.value);
+        if (currIdx === -1) {
+            currIdx = item.key === 'fontSize' ? Math.max(0, item.values.indexOf('24px')) : 0;
+        }
         const nextIdx = (currIdx + dir + item.values.length) % item.values.length;
         const newValue = item.values[nextIdx];
 
@@ -88,6 +119,8 @@ export class BookMenu extends SubMenu {
             this.bookManager.metadata.writingSystem = newValue;
         } else if (item.key === 'font') {
             this.bookManager.metadata.font = newValue;
+        } else if (item.key === 'fontSize') {
+            this.bookManager.metadata.fontSize = newValue;
         }
 
         this.bookManager.saveToStorage();

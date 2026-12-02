@@ -1,5 +1,11 @@
 import { get, set } from 'idb-keyval';
 
+export const DEFAULT_BOOK_METADATA = {
+    writingSystem: 'Latin',
+    font: 'Courier New',
+    fontSize: '24px',
+};
+
 export class BookManager {
     constructor() {
         this.book = {
@@ -8,10 +14,7 @@ export class BookManager {
         this.currentPartKey = "0,0";
         this.filename = "untitled.htz";
         this.bookName = "Untitled Book";
-        this.metadata = {
-            writingSystem: 'Latin',
-            font: 'Courier New'
-        };
+        this.metadata = { ...DEFAULT_BOOK_METADATA };
         // Runtime state for Sticky Column navigation (Goal Column)
         // Clears on reload (RAM only), satisfying requirement.
         this.desiredColumns = new Map();
@@ -35,7 +38,7 @@ export class BookManager {
         this.currentPartKey = snapshot.currentPartKey || '0,0';
         this.filename = snapshot.filename || 'untitled.htz';
         this.bookName = snapshot.bookName || 'Untitled Book';
-        this.metadata = { ...(snapshot.metadata || { writingSystem: 'Latin', font: 'Courier New' }) };
+        this.metadata = { ...DEFAULT_BOOK_METADATA, ...(snapshot.metadata || {}) };
         this.desiredColumns.clear();
     }
 
@@ -51,7 +54,7 @@ export class BookManager {
         this.typingEngine = engine;
     }
 
-    startNewBook(initialPartName = "Main", writingSystem = "Latin", font = "Courier New") {
+    startNewBook(initialPartName = "Main", writingSystem = "Latin", font = "Courier New", fontSize = DEFAULT_BOOK_METADATA.fontSize) {
         this.book = {
             "0,0": { name: initialPartName, content: "", cursor: 0 }
         };
@@ -60,7 +63,8 @@ export class BookManager {
         this.filename = "untitled_book.htz";
         this.metadata = {
             writingSystem: writingSystem,
-            font: font
+            font: font,
+            fontSize: fontSize || DEFAULT_BOOK_METADATA.fontSize
         };
         this.saveToStorage();
     }
@@ -84,12 +88,12 @@ export class BookManager {
             if (data.parts && data.metadata) {
                 // New Format
                 this.book = data.parts;
-                this.metadata = data.metadata || { writingSystem: 'Latin', font: 'Courier New' };
+                this.metadata = { ...DEFAULT_BOOK_METADATA, ...(data.metadata || {}) };
                 this.bookName = data.bookName || "Untitled Book";
             } else {
                 // Old Format (Just parts map)
                 this.book = data;
-                this.metadata = { writingSystem: 'Latin', font: 'Courier New' };
+                this.metadata = { ...DEFAULT_BOOK_METADATA };
 
                 // Book Name from Filename
                 if (filename) {
@@ -243,12 +247,12 @@ export class BookManager {
                 // Handle Migration from Old Storage (which had .book = parts)
                 if (data.parts) {
                     this.book = data.parts;
-                    this.metadata = data.metadata || { writingSystem: 'Latin', font: 'Courier New' };
+                    this.metadata = { ...DEFAULT_BOOK_METADATA, ...(data.metadata || {}) };
                     this.bookName = data.bookName || "Untitled Book";
                 } else if (data.book) {
                     // Old format: data.book WAS the parts map
                     this.book = data.book;
-                    this.metadata = { writingSystem: 'Latin', font: 'Courier New' };
+                    this.metadata = { ...DEFAULT_BOOK_METADATA };
                     this.bookName = "Untitled Book";
                 }
 

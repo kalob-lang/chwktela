@@ -850,6 +850,17 @@ window.addEventListener('request-help-toggle', (e) => {
 
 
 
+function applyBookMetadata(meta) {
+  if (!meta) return;
+  if (meta.writingSystem) {
+    typingEngine.setMapping(meta.writingSystem);
+  }
+  if (meta.font) {
+    document.documentElement.style.setProperty('--app-font', meta.font);
+  }
+  document.documentElement.style.setProperty('--app-font-size', meta.fontSize || '24px');
+}
+
 // Book Menu Actions
 bookMenu.onAction = (action) => {
   if (action === 'rename_book') {
@@ -857,16 +868,13 @@ bookMenu.onAction = (action) => {
     typingEngine.reset(bookManager.bookName);
     focusManager.setMode('RENAMING');
   } else if (action === 'update_metadata') {
-    const meta = bookManager.metadata;
-    if (meta.writingSystem) {
-      typingEngine.setMapping(meta.writingSystem);
-    }
-    if (meta.font) {
-      document.documentElement.style.setProperty('--app-font', meta.font);
-    }
+    applyBookMetadata(bookManager.metadata);
     // Re-render
     const part = bookManager.getCurrentPart();
-    if (part) editorRenderer.render(part);
+    if (part) {
+      if (storySolver?.isPlaying?.()) storySolver.renderActivePart();
+      else editorRenderer.render(part);
+    }
     updateCheckIndicator();
   } else if (action === 'new') {
     inputRouter.requestConfirm('Create new book? Unsaved changes will be lost.', () => {
@@ -878,10 +886,12 @@ bookMenu.onAction = (action) => {
       const writingSystem = typingEngine.currentMappingName;
       // Font is harder to guess, defaulting to current or from mapping if we had it there?
       // User didn't specify font in mapping, so stick to current set font or default.
-      const currentFont = getComputedStyle(document.documentElement).getPropertyValue('--app-font').trim().replace(/['"]/g, '') || "Courier New";
+      const rootStyle = getComputedStyle(document.documentElement);
+      const currentFont = rootStyle.getPropertyValue('--app-font').trim().replace(/['"]/g, '') || "Courier New";
+      const currentFontSize = rootStyle.getPropertyValue('--app-font-size').trim() || bookManager.metadata?.fontSize || "24px";
 
       if (bookManager.startNewBook) {
-        bookManager.startNewBook(partName, writingSystem, currentFont);
+        bookManager.startNewBook(partName, writingSystem, currentFont, currentFontSize);
         bookManager.setBookName(bookName); // Updates filename too
       } else {
         // Fallback if startNewBook missing (it shouldn't be)
@@ -932,6 +942,7 @@ bookMenu.onAction = (action) => {
         try {
           const data = JSON.parse(e.target.result);
           bookManager.loadBook(data, file.name || "imported.htz");
+          applyBookMetadata(bookManager.metadata);
 
           // Update Editor State
           const part = bookManager.getCurrentPart();
@@ -1407,13 +1418,7 @@ window.addEventListener('request-citation-insert', (e) => {
       if (typeof editorMode !== 'undefined') editorMode.resetState();
 
       // Apply Metadata from Loaded Book
-      const meta = bookManager.metadata;
-      if (meta && meta.writingSystem) {
-        typingEngine.setMapping(meta.writingSystem);
-      }
-      if (meta && meta.font) {
-        document.documentElement.style.setProperty('--app-font', meta.font);
-      }
+      applyBookMetadata(bookManager.metadata);
 
       updateStatusText(focusManager.mode);
       updateCheckIndicator();

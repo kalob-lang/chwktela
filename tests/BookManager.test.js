@@ -76,10 +76,31 @@ describe('BookManager (IndexedDB)', () => {
         expect(idb.set).toHaveBeenCalledWith('active-book', expect.objectContaining({
             bookName: "Untitled Book",
             filename: "untitled_book.htz", // default logic in startNewBook
-            metadata: expect.objectContaining({ font: "Roboto" })
+            metadata: expect.objectContaining({ font: "Roboto", fontSize: "24px" })
         }));
 
         const part = bookManager.getPart(0, 0);
         expect(part.name).toBe("Chapter 1");
+    });
+
+    it('preserves and defaults fontSize metadata on startNewBook and loadFromStorage', async () => {
+        bookManager.startNewBook("Chapter 1", "Abugida", "Noto Sans", "32px");
+        expect(bookManager.metadata).toEqual({
+            writingSystem: "Abugida",
+            font: "Noto Sans",
+            fontSize: "32px"
+        });
+
+        vi.mocked(idb.get).mockResolvedValue({
+            parts: { "0,0": { name: "Main", content: "hi", cursor: 0 } },
+            metadata: { writingSystem: "Latin", font: "DejaVu Serif" }
+        });
+
+        await bookManager.loadFromStorage();
+        expect(bookManager.metadata).toEqual({
+            writingSystem: "Latin",
+            font: "DejaVu Serif",
+            fontSize: "24px"
+        });
     });
 });
