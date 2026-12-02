@@ -93,4 +93,14 @@ describe('EditorRenderer', () => {
 
         expect(container.innerHTML).toBe('<span class="selection-highlight">Selection</span>&nbsp;Test');
     });
+
+    it('keeps combining marks grouped with their base character inside BLOCK and UNDERLINE cursors', () => {
+        mockSettingsManager.config.cursorType = 'BLOCK';
+        renderer.render({ content: 'c\u0331\u0307x', cursor: 0 });
+        expect(container.innerHTML).toBe('<span class="cursor cursor-block">c\u0331\u0307</span>x');
+
+        mockSettingsManager.config.cursorType = 'UNDERLINE';
+        renderer.render({ content: 'c\u0331\u0307x', cursor: 0 });
+        expect(container.innerHTML).toBe('<span class="cursor cursor-underline">c\u0331\u0307</span>x');
+    });
 });

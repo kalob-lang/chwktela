@@ -1,4 +1,5 @@
 import { TextEntryMode } from './TextEntryMode.js';
+import { stepClusterRight, alignClusterBoundary } from '../utils/textClusters.js';
 
 export class WordListEditMode extends TextEntryMode {
     constructor(deps) {
@@ -92,7 +93,7 @@ export class WordListEditMode extends TextEntryMode {
         }
 
         const lineLen = targetEnd - targetStart;
-        return targetStart + Math.min(this.desiredColumn, lineLen);
+        return alignClusterBoundary(this.content, targetStart + Math.min(this.desiredColumn, lineLen));
     }
 
     handleInput(frameInput, gamepad) {
@@ -119,8 +120,9 @@ export class WordListEditMode extends TextEntryMode {
         // X (West) -> Delete forward character
         if (pressed('west')) {
             if (this.cursor < this.content.length) {
+                const deleteEnd = stepClusterRight(this.content, this.cursor);
                 this.content =
-                    this.content.slice(0, this.cursor) + this.content.slice(this.cursor + 1);
+                    this.content.slice(0, this.cursor) + this.content.slice(deleteEnd);
                 this._updateDesiredColumn();
                 this.typingEngine.reset(this.content);
                 this.typingEngine.state.cursor = this.cursor;

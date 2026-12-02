@@ -270,4 +270,54 @@ describe('EditorMode', () => {
             expect(el.innerHTML).toContain('fa-arrows-up-down-left-right');
         });
     });
+
+    describe('Combining Marks & Colon Word Behavior', () => {
+        it('does not stop at colons when holding Y and navigating left or right', () => {
+            const content = 'alpha tom:plong bar';
+            mocks.bookManager.getCurrentPart.mockReturnValue({ content, cursor: 6 });
+
+            editorMode.handleInput({ buttons: { dpad: { right: true }, north: true } }, {});
+            expect(mocks.bookManager.setPartCursor).toHaveBeenCalledWith(15);
+
+            editorMode.handleInput({ buttons: { dpad: { right: false }, north: true } }, {});
+            mocks.bookManager.setPartCursor.mockClear();
+            mocks.bookManager.getCurrentPart.mockReturnValue({ content, cursor: 15 });
+
+            editorMode.handleInput({ buttons: { dpad: { left: true }, north: true } }, {});
+            expect(mocks.bookManager.setPartCursor).toHaveBeenCalledWith(6);
+        });
+
+        it('deletes single diacritics on backspace but whole cluster on delete forward', () => {
+            const part = { content: 'c\u0331\u0307x', cursor: 3 };
+            mocks.bookManager.getCurrentPart.mockReturnValue(part);
+            mocks.bookManager.setCurrentPartContent.mockImplementation((c) => { part.content = c; });
+            mocks.bookManager.setPartCursor.mockImplementation((c) => { part.cursor = c; });
+
+            // Backspace deletes trailing combining mark ('\u0307') normally via processFrame diff -1
+            mocks.typingEngine.processFrame.mockReturnValue({ text: 'c\u0331\u0307', mode: 'BASE' });
+            editorMode.lastEngineTextLength = 4;
+            editorMode.handleInput({ buttons: { dpad: {}, lb: true } }, {});
+            expect(part.content).toBe('c\u0331x');
+            expect(part.cursor).toBe(2);
+
+            // Reset cursor before remaining cluster 'c\u0331' and hit Delete Forward (X)
+            part.content = 'c\u0331\u0307x';
+            part.cursor = 0;
+            mocks.typingEngine.processFrame.mockReturnValue({ text: 'c\u0331\u0307x', action: 'DELETE_FORWARD', mode: 'BASE' });
+            editorMode.handleInput({ buttons: { dpad: {}, west: true } }, {});
+            expect(part.content).toBe('x');
+            expect(part.cursor).toBe(0);
+            expect(mocks.historyManager.push).toHaveBeenCalledWith(expect.objectContaining({
+                type: 'REMOVE_TEXT',
+                data: { text: 'c\u0331\u0307', index: 0 },
+            }));
+        });
+
+        it('aligns vertical navigation so cursor never lands between base glyph and combining mark', () => {
+            const content = 'ab\na\u0301c';
+            mocks.bookManager.getCurrentPart.mockReturnValue({ content, cursor: 1 }); // "a|b"
+            editorMode.handleInput({ buttons: { dpad: { down: true } } }, {});
+            expect(mocks.bookManager.setPartCursor).toHaveBeenCalledWith(5); // "a\u0301|c" instead of "a|\u0301c"
+        });
+    });
 });

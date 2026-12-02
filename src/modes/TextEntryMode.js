@@ -1,4 +1,12 @@
 
+import {
+    stepClusterLeft,
+    stepClusterRight,
+    alignClusterBoundary,
+    navigateWordLeft as jumpWordLeft,
+    navigateWordRight as jumpWordRight,
+} from '../utils/textClusters.js';
+
 export class TextEntryMode {
     constructor(deps) {
         this.typingEngine = deps.typingEngine; // Required
@@ -14,10 +22,10 @@ export class TextEntryMode {
         const len = content.length;
 
         if (justPressed('left')) {
-            cursor = Math.max(0, cursor - 1);
+            cursor = stepClusterLeft(content, cursor);
         }
         if (justPressed('right')) {
-            cursor = Math.min(len, cursor + 1);
+            cursor = stepClusterRight(content, cursor);
         }
 
         if (isSingleLine) {
@@ -34,7 +42,7 @@ export class TextEntryMode {
                     const prevLineStart = content.lastIndexOf('\n', prevLineEnd - 1);
                     const lineLen = prevLineEnd - prevLineStart - 1;
                     const targetCol = Math.min(col, lineLen);
-                    cursor = (prevLineStart + 1) + targetCol;
+                    cursor = alignClusterBoundary(content, (prevLineStart + 1) + targetCol);
                 } else {
                     cursor = 0;
                 }
@@ -49,7 +57,7 @@ export class TextEntryMode {
                     const actualEnd = nextLineEnd === -1 ? len : nextLineEnd;
                     const nextLineLen = actualEnd - nextLineStart;
                     const targetCol = Math.min(col, nextLineLen);
-                    cursor = nextLineStart + targetCol;
+                    cursor = alignClusterBoundary(content, nextLineStart + targetCol);
                 } else {
                     cursor = len;
                 }
@@ -62,48 +70,11 @@ export class TextEntryMode {
 
     // Word Navigation Helpers
     navigateWordLeft(cursor, content) {
-        let target = cursor;
-        const getCat = (i) => {
-            if (i < 0) return 'NONE';
-            const c = content[i];
-            if (/\s/.test(c)) return 'SPACE';
-            if (/\w/.test(c)) return 'WORD';
-            return 'PUNCT';
-        };
-
-        if (target > 0) {
-            let i = target - 1;
-            while (i >= 0 && getCat(i) === 'SPACE') i--;
-            if (i >= 0) {
-                const type = getCat(i);
-                while (i >= 0 && getCat(i) === type) i--;
-            }
-            target = i + 1;
-        }
-        return target;
+        return jumpWordLeft(cursor, content);
     }
 
     navigateWordRight(cursor, content) {
-        let target = cursor;
-        const len = content.length;
-        const getCat = (i) => {
-            if (i >= len) return 'NONE';
-            const c = content[i];
-            if (/\s/.test(c)) return 'SPACE';
-            if (/\w/.test(c)) return 'WORD';
-            return 'PUNCT';
-        };
-
-        if (target < len) {
-            let i = target;
-            while (i < len && getCat(i) === 'SPACE') i++;
-            if (i < len) {
-                const type = getCat(i);
-                while (i < len && getCat(i) === type) i++;
-            }
-            target = i;
-        }
-        return target;
+        return jumpWordRight(cursor, content);
     }
 
     // Shared Optimized Render

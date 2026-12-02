@@ -1,3 +1,5 @@
+import { stepClusterRight } from '../utils/textClusters.js';
+
 export class EditorRenderer {
     constructor(elementId, typingEngine, settingsManager, spellChecker = null) {
         this.container = document.getElementById(elementId);
@@ -49,8 +51,9 @@ export class EditorRenderer {
                 html += `<span class="citation-pill cursor ${cursorSubClass} cursor-atomic">${x} . ${y}</span>`;
                 html += this._renderTextWithCitations(rest);
             } else if (after.length > 0) {
-                const targetChar = after[0];
-                const rest = after.slice(1);
+                const clusterEnd = stepClusterRight(after, 0);
+                const targetChar = after.slice(0, clusterEnd);
+                const rest = after.slice(clusterEnd);
                 html += `<span class="cursor ${cursorSubClass}">${this._escapePlain(targetChar)}</span>`;
                 html += this._renderTextWithCitations(rest);
             }
@@ -154,8 +157,9 @@ export class EditorRenderer {
                         html += `<span class="citation-pill cursor ${cursorSubClass} cursor-atomic">${x} . ${y}</span>`;
                         html += processText(rest);
                     } else {
-                        const targetChar = after[0];
-                        const rest = after.slice(1);
+                        const clusterEnd = stepClusterRight(after, 0);
+                        const targetChar = after.slice(0, clusterEnd);
+                        const rest = after.slice(clusterEnd);
                         html += `<span class="cursor ${cursorSubClass}">${processText(targetChar)}</span>`;
                         html += processText(rest);
                     }

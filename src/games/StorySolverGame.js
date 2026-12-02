@@ -7,6 +7,7 @@ import { generateHamiltonianKnot, isNeighborCoord } from './backbite.js';
 import { evaluateBlankState, parseStoryLevel } from './storyParser.js';
 import { TextEntryMode } from '../modes/TextEntryMode.js';
 import { fromLatin, toLatin } from '../scripts/ScriptRegistry.js';
+import { stepClusterLeft, stepClusterRight } from '../utils/textClusters.js';
 
 export const STORY_PROGRESS_STORAGE_KEY = 'story_solver_progress';
 export const STORY_CUSTOM_LEVELS_STORAGE_KEY = 'story_solver_custom_levels';
@@ -1227,14 +1228,14 @@ export class StorySolverGame extends TextEntryMode {
                 stateChanged = this._moveToSlot(ps, ps.activeSlotIndex + 1, false);
             } else if (justPressed('left')) {
                 if (ps.blankCursor > 0) {
-                    ps.blankCursor -= 1;
+                    ps.blankCursor = stepClusterLeft(slot.entered, ps.blankCursor);
                     stateChanged = true;
                 } else {
                     stateChanged = this._moveToSlot(ps, ps.activeSlotIndex - 1, true);
                 }
             } else if (justPressed('right')) {
                 if (ps.blankCursor < slot.entered.length) {
-                    ps.blankCursor += 1;
+                    ps.blankCursor = stepClusterRight(slot.entered, ps.blankCursor);
                     stateChanged = true;
                 } else {
                     stateChanged = this._moveToSlot(ps, ps.activeSlotIndex + 1, false);
@@ -1318,9 +1319,10 @@ export class StorySolverGame extends TextEntryMode {
             if (engineState) {
                 if (engineState.action === 'DELETE_FORWARD') {
                     if (ps.blankCursor < activeSlot.entered.length) {
+                        const deleteEnd = stepClusterRight(activeSlot.entered, ps.blankCursor);
                         activeSlot.entered =
                             activeSlot.entered.slice(0, ps.blankCursor) +
-                            activeSlot.entered.slice(ps.blankCursor + 1);
+                            activeSlot.entered.slice(deleteEnd);
                         this._syncAfterBlankEdit(ps, activeSlot);
                         stateChanged = true;
                     }

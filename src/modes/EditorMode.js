@@ -1,4 +1,5 @@
 import { TextEntryMode } from './TextEntryMode.js';
+import { stepClusterRight, alignClusterBoundary } from '../utils/textClusters.js';
 
 export class EditorMode extends TextEntryMode {
     constructor(deps) {
@@ -507,13 +508,14 @@ export class EditorMode extends TextEntryMode {
                     }
 
                     if (!handledAtomic && cursor < content.length) {
-                        const removedText = content.slice(cursor, cursor + 1);
+                        const deleteEnd = stepClusterRight(content, cursor);
+                        const removedText = content.slice(cursor, deleteEnd);
                         this.historyManager.push({
                             type: 'REMOVE_TEXT',
                             partKey: this.bookManager.currentPartKey,
                             data: { text: removedText, index: cursor }
                         });
-                        newContent = content.slice(0, cursor) + content.slice(cursor + 1);
+                        newContent = content.slice(0, cursor) + content.slice(deleteEnd);
                     }
                 } else if (state.action === 'DELETE_WORD_LEFT') {
                     let target = cursor - 1;
@@ -706,7 +708,7 @@ export class EditorMode extends TextEntryMode {
             const lineLen = targetLineEnd - targetLineStart;
             // Clamp desired column to line length
             const actualCol = Math.min(desiredCol, lineLen);
-            return targetLineStart + actualCol;
+            return alignClusterBoundary(content, targetLineStart + actualCol);
         }
         return cursor;
     }

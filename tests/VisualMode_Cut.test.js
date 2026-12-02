@@ -99,4 +99,45 @@ describe('VisualSelectMode Cut & Navigation', () => {
         const part = deps.bookManager.getCurrentPart();
         expect(part.cursor).toBe(14); // Jump word left from 19 ("yonom") -> 14 (" m");
     });
+
+    test('Selects whole character including all combining marks when moving left or right', () => {
+        const content = 'xc\u0331\u0307y';
+        deps.bookManager.book['0,0'] = { name: 'Main', content, cursor: 1 };
+
+        // Move right from before 'c\u0331\u0307' -> selects whole cluster
+        mode.enter(1);
+        mode.handleInput({ buttons: { dpad: { right: true } } });
+        let part = deps.bookManager.getCurrentPart();
+        expect(part.cursor).toBe(4);
+        expect(mode._getSelectionText(part, part.cursor)).toBe('c\u0331\u0307');
+
+        // Move left from after 'c\u0331\u0307' -> selects whole cluster
+        mode.handleInput({ buttons: { dpad: { right: false } } });
+        part.cursor = 4;
+        mode.enter(4);
+        mode.handleInput({ buttons: { dpad: { left: true } } });
+        part = deps.bookManager.getCurrentPart();
+        expect(part.cursor).toBe(1);
+        expect(mode._getSelectionText(part, part.cursor)).toBe('c\u0331\u0307');
+    });
+
+    test('Selects entire word across colons in VisualSelectMode (Y + Left / Y + Right)', () => {
+        const content = 'pre e\u0300\u0331:a\u0302:ok post';
+        deps.bookManager.book['0,0'] = { name: 'Main', content, cursor: 4 };
+
+        // Forward selection across both colons
+        mode.enter(4);
+        mode.handleInput({ buttons: { north: false, dpad: {} } });
+        mode.handleInput({ buttons: { north: true, dpad: { right: true } } });
+        let part = deps.bookManager.getCurrentPart();
+        expect(mode._getSelectionText(part, part.cursor)).toBe('e\u0300\u0331:a\u0302:ok');
+
+        // Backward selection across both colons
+        const wordEnd = part.cursor;
+        mode.enter(wordEnd);
+        mode.handleInput({ buttons: { north: false, dpad: {} } });
+        mode.handleInput({ buttons: { north: true, dpad: { left: true } } });
+        part = deps.bookManager.getCurrentPart();
+        expect(mode._getSelectionText(part, part.cursor)).toBe('e\u0300\u0331:a\u0302:ok');
+    });
 });

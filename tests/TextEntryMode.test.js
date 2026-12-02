@@ -156,5 +156,39 @@ describe('TextEntryMode', () => {
             // Should reach 16.
             expect(cursor).toBe(16);
         });
+
+        it('treats colon as a word letter and keeps combining marks attached during word jumps', () => {
+            const content = 'alpha fo:do:lo bar';
+            expect(mode.navigateWordRight(6, content)).toBe(14);
+            expect(mode.navigateWordRight(8, content)).toBe(14);
+            expect(mode.navigateWordLeft(14, content)).toBe(6);
+            expect(mode.navigateWordLeft(11, content)).toBe(6);
+
+            const abugida = 'e\u0300\u0331:ʌ\u0307q bar';
+            expect(mode.navigateWordRight(0, abugida)).toBe(7);
+            expect(mode.navigateWordLeft(7, abugida)).toBe(0);
+        });
+    });
+
+    describe('Combining mark D-pad navigation', () => {
+        it('moves left and right past full characters with combining marks in one step', () => {
+            const content = 'c\u0331\u0307q\u0301x';
+            let cursor = 0;
+
+            cursor = mode.navigate({ left: false, right: true, up: false, down: false }, cursor, content, true);
+            expect(cursor).toBe(3); // skips 'c' + '\u0331' + '\u0307'
+
+            mode.navigate({ left: false, right: false, up: false, down: false }, cursor, content, true);
+            cursor = mode.navigate({ left: false, right: true, up: false, down: false }, cursor, content, true);
+            expect(cursor).toBe(5); // skips 'q' + '\u0301'
+
+            mode.navigate({ left: false, right: false, up: false, down: false }, cursor, content, true);
+            cursor = mode.navigate({ left: true, right: false, up: false, down: false }, cursor, content, true);
+            expect(cursor).toBe(3); // steps back over 'q\u0301'
+
+            mode.navigate({ left: false, right: false, up: false, down: false }, cursor, content, true);
+            cursor = mode.navigate({ left: true, right: false, up: false, down: false }, cursor, content, true);
+            expect(cursor).toBe(0); // steps back over 'c\u0331\u0307'
+        });
     });
 });

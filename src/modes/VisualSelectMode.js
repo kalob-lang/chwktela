@@ -1,4 +1,12 @@
 
+import {
+    stepClusterLeft,
+    stepClusterRight,
+    alignClusterBoundary,
+    navigateWordLeft,
+    navigateWordRight,
+} from '../utils/textClusters.js';
+
 export class VisualSelectMode {
     constructor(deps) {
         this.bookManager = deps.bookManager;
@@ -14,13 +22,15 @@ export class VisualSelectMode {
     }
 
     enter(cursor) {
-        this.anchor = cursor;
+        const part = this.bookManager.getCurrentPart();
+        const alignedCursor = part ? alignClusterBoundary(part.content || '', cursor) : cursor;
+        this.anchor = alignedCursor;
         this.lastDpad = { up: false, down: false, left: false, right: false };
         this.ignoreMod = true; // Always ignore modifier on first frame/until release
 
         // Immediate render to show initial state
-        const part = this.bookManager.getCurrentPart();
         if (part) {
+            part.cursor = alignedCursor;
             this.renderer.render(part, this.anchor);
         }
 
@@ -49,10 +59,7 @@ export class VisualSelectMode {
 
         if (jp('left')) {
             if (effectiveMod) {
-                let target = cursor - 1;
-                while (target > 0 && /\s/.test(content[target - 1])) target--; // Skip trailing spaces
-                while (target > 0 && !/\s/.test(content[target - 1])) target--; // Skip word
-                cursor = target;
+                cursor = navigateWordLeft(cursor, content);
             } else {
                 // Atomic Left
                 const charBefore = content[cursor - 1];
@@ -61,20 +68,17 @@ export class VisualSelectMode {
                     if (openBrace !== -1) {
                         cursor = openBrace;
                     } else {
-                        cursor = Math.max(0, cursor - 1);
+                        cursor = stepClusterLeft(content, cursor);
                     }
                 } else {
-                    cursor = Math.max(0, cursor - 1);
+                    cursor = stepClusterLeft(content, cursor);
                 }
             }
             navigated = true;
         }
         if (jp('right')) {
             if (effectiveMod) {
-                let target = cursor;
-                while (target < content.length && !/\s/.test(content[target])) target++; // Skip Word
-                while (target < content.length && /\s/.test(content[target])) target++; // Skip Spaces
-                cursor = target;
+                cursor = navigateWordRight(cursor, content);
             } else {
                 // Atomic Right
                 if (content.substring(cursor, cursor + 2) === '{{') {
@@ -82,10 +86,10 @@ export class VisualSelectMode {
                     if (closeBrace !== -1) {
                         cursor = closeBrace + 2;
                     } else {
-                        cursor = Math.min(content.length, cursor + 1);
+                        cursor = stepClusterRight(content, cursor);
                     }
                 } else {
-                    cursor = Math.min(content.length, cursor + 1);
+                    cursor = stepClusterRight(content, cursor);
                 }
             }
             navigated = true;
@@ -99,7 +103,7 @@ export class VisualSelectMode {
                 const prevLineStart = content.lastIndexOf('\n', prevLineEnd - 1);
                 const lineLen = prevLineEnd - prevLineStart - 1;
                 const targetCol = Math.min(col, lineLen);
-                cursor = (prevLineStart + 1) + targetCol;
+                cursor = alignClusterBoundary(content, (prevLineStart + 1) + targetCol);
             } else {
                 cursor = 0;
             }
@@ -115,7 +119,7 @@ export class VisualSelectMode {
                 const actualEnd = nextLineEnd === -1 ? content.length : nextLineEnd;
                 const nextLineLen = actualEnd - nextLineStart;
                 const targetCol = Math.min(col, nextLineLen);
-                cursor = nextLineStart + targetCol;
+                cursor = alignClusterBoundary(content, nextLineStart + targetCol);
             } else {
                 cursor = content.length;
             }
