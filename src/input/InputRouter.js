@@ -59,6 +59,11 @@ export class InputRouter {
                 gamepadManager.lastStart = startPressed;
                 gamepadManager.lastSelect = selectPressed;
                 return;
+            } else if (focusManager.mode === 'EDITOR' && !storySolver?.isPlaying?.() && editorMode?.hasActiveAutocomplete?.()) {
+                editorMode.clearAutocomplete();
+                gamepadManager.lastStart = startPressed;
+                gamepadManager.lastSelect = selectPressed;
+                return;
             } else if (['EDITOR', 'OVERVIEW', 'VISUAL_SELECT', 'RENAMING'].includes(focusManager.mode)) {
                 focusManager.setMode('GUTTER');
             } else {

@@ -37,9 +37,12 @@ describe('SettingsManager', () => {
             deadzone: 0.5,
             visualizerPlacement: 'BOTTOM_CENTER',
             cursorType: 'BAR',
+            spellcheck: false,
+            autocomplete: true,
             defaultFont: 'Courier New',
             defaultFontSize: '24px'
         }));
+        expect(settingsManager.options.some((opt) => opt.key === 'autocomplete' && opt.type === 'toggle')).toBe(true);
     });
 
     it('loads settings from storage on init', () => {

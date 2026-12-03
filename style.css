@@ -1559,6 +1559,16 @@ body {
   font-size: 0.9rem;
 }
 
+.autocomplete-dropdown {
+  max-width: min(460px, calc(100% - 16px));
+}
+
+.autocomplete-item .autocomplete-eng {
+  flex: 1;
+  text-align: right;
+  margin-left: 8px;
+}
+
 .finding-gutter {
   max-width: calc(100% - 32px);
   flex-wrap: wrap;

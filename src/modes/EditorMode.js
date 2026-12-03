@@ -1,5 +1,6 @@
 import { TextEntryMode } from './TextEntryMode.js';
 import { stepClusterRight, alignClusterBoundary } from '../utils/textClusters.js';
+import { AutocompleteDropdown } from '../ui/AutocompleteDropdown.js';
 
 export class EditorMode extends TextEntryMode {
     constructor(deps) {
@@ -12,6 +13,15 @@ export class EditorMode extends TextEntryMode {
         this.visualizer = deps.visualizer;
         this.gamepadManager = deps.gamepadManager;
         this.renderer = deps.renderer; // EditorRenderer instance
+        this.settingsManager = deps.settingsManager || null;
+        this.spellChecker = deps.spellChecker || null;
+        this.autocompleteDropdown = deps.autocompleteDropdown || new AutocompleteDropdown({
+            renderer: this.renderer,
+        });
+        this.autocompleteDropdown.setRenderer?.(this.renderer);
+        this.autocompleteDropdown.setOnSelect?.(() => {
+            this.applyAutocompleteSelection(this.gamepadManager?.getActiveGamepad?.() || null, null);
+        });
         this.showNotification = deps.showNotification; // Callback
         this.onVisualSelect = deps.onVisualSelect; // Callback
         this.onPaste = deps.onPaste; // Callback for testing/external handling
@@ -26,7 +36,114 @@ export class EditorMode extends TextEntryMode {
         this.selectionAnchor = null;
     }
 
+    isAutocompleteEnabled() {
+        if (!this.spellChecker) return false;
+        if (this.settingsManager?.config && 'autocomplete' in this.settingsManager.config) {
+            return Boolean(this.settingsManager.config.autocomplete);
+        }
+        return true;
+    }
+
+    hasActiveAutocomplete() {
+        return Boolean(this.autocompleteDropdown?.hasActiveSuggestions?.());
+    }
+
+    clearAutocomplete() {
+        this.autocompleteDropdown?.clear?.();
+    }
+
+    updateAutocomplete(content, cursor) {
+        if (!this.isAutocompleteEnabled()) {
+            this.clearAutocomplete();
+            return;
+        }
+        const result = this.spellChecker.getAutocompleteSuggestions(content, cursor);
+        if (!result || !result.options || result.options.length === 0) {
+            this.clearAutocomplete();
+            return;
+        }
+        this.autocompleteDropdown.show(result.options);
+    }
+
+    applyAutocompleteSelection(gamepad = null, frameInput = null) {
+        if (!this.hasActiveAutocomplete()) return false;
+
+        const selected = this.autocompleteDropdown.getSelectedOption();
+        const part = this.bookManager?.getCurrentPart?.();
+        if (!selected || !part) {
+            this.clearAutocomplete();
+            return false;
+        }
+
+        const content = part.content || '';
+        const cursor = part.cursor ?? 0;
+        const replaceFrom = Math.max(0, Math.min(selected.origFrom ?? cursor, cursor));
+        const replacement = selected.insertText ?? selected.displayWord ?? selected.word ?? '';
+        const removedText = content.slice(replaceFrom, cursor);
+        const newContent = content.slice(0, replaceFrom) + replacement + content.slice(cursor);
+        const newCursor = replaceFrom + replacement.length;
+
+        if (this.historyManager) {
+            if (replacement.startsWith(removedText)) {
+                const added = replacement.slice(removedText.length);
+                if (added.length > 0) {
+                    this.historyManager.push({
+                        type: 'ADD_TEXT',
+                        partKey: this.bookManager.currentPartKey,
+                        data: { text: added, index: replaceFrom + removedText.length },
+                    });
+                }
+            } else {
+                if (removedText.length > 0) {
+                    this.historyManager.push({
+                        type: 'REMOVE_TEXT',
+                        partKey: this.bookManager.currentPartKey,
+                        data: { text: removedText, index: replaceFrom },
+                    });
+                }
+                if (replacement.length > 0) {
+                    this.historyManager.push({
+                        type: 'ADD_TEXT',
+                        partKey: this.bookManager.currentPartKey,
+                        data: { text: replacement, index: replaceFrom },
+                    });
+                }
+            }
+        }
+
+        this.bookManager.setCurrentPartContent(newContent);
+        this.bookManager.setPartCursor(newCursor);
+        part.content = newContent;
+        part.cursor = newCursor;
+
+        this.updateGoalColumn(newContent, newCursor);
+        this.clearAutocomplete();
+
+        this.typingEngine.reset(newContent);
+        if (this.typingEngine.state) {
+            this.typingEngine.state.cursor = newCursor;
+            if (gamepad?.buttons && gamepad?.axes) {
+                this.typingEngine.resetInputState?.(gamepad);
+            } else if (frameInput) {
+                this.typingEngine.state.lastInput = frameInput;
+            }
+        }
+        this.lastEngineTextLength = newContent.length;
+        this.onContentChange?.();
+        this.renderIfChanged(
+            this.renderer,
+            part.content,
+            part.cursor,
+            part,
+            this.selectionAnchor,
+            this.isModifierHeld,
+            this.typingEngine.getFormattedSyllable()
+        );
+        return true;
+    }
+
     resetState() {
+        this.clearAutocomplete();
         const part = this.bookManager.getCurrentPart();
         console.log('[EditorMode] Resetting State. Part:', part ? `ID:${part.x},${part.y} Len:${part.content.length}` : 'null');
         if (part) {
@@ -101,8 +218,15 @@ export class EditorMode extends TextEntryMode {
             return;
         }
 
-        // TAB: RB (Right Shoulder) - Only if NOT holding Modifier
+        // TAB / Autocomplete Accept: RB (Right Shoulder) - Only if NOT holding Modifier
         if (frameInput.buttons.rb && !this.gamepadManager.lastButtons?.rb && !frameInput.buttons.north) {
+            if (this.hasActiveAutocomplete()) {
+                this.applyAutocompleteSelection(gamepad, frameInput);
+                this.lastDpad = { ...(frameInput.buttons.dpad || {}) };
+                this.gamepadManager.lastButtons = { ...frameInput.buttons };
+                return;
+            }
+
             const newContent = content.slice(0, cursor) + '\t' + content.slice(cursor);
             this.bookManager.setCurrentPartContent(newContent);
             this.bookManager.setPartCursor(cursor + 1);
@@ -118,6 +242,7 @@ export class EditorMode extends TextEntryMode {
 
         // Backspace Word: LB (Left Shoulder) + Modifier (North)
         if (frameInput.buttons.lb && frameInput.buttons.north && !this.gamepadManager.lastButtons?.lb) {
+            this.clearAutocomplete();
             let target = cursor - 1;
             while (target > 0 && /\s/.test(content[target - 1])) target--; // Skip trailing spaces
             while (target > 0 && !/\s/.test(content[target - 1])) target--; // Skip word
@@ -194,8 +319,10 @@ export class EditorMode extends TextEntryMode {
 
         // Undo: Y (North) + Left Trigger
         if (this.isModifierHeld && frameInput.buttons.lt && !this.gamepadManager.lastButtons?.lt) {
+            this.clearAutocomplete();
             this.historyManager.undo().then(op => {
                 if (op) {
+                    this.clearAutocomplete();
                     this.showNotification(`Undo: ${op.type} (To: ${op.navigateTo?.mode || 'EDITOR'})`);
 
                     if (op.navigateTo) {
@@ -234,8 +361,10 @@ export class EditorMode extends TextEntryMode {
 
         // Redo: Y (North) + Right Trigger
         if (this.isModifierHeld && frameInput.buttons.rt && !this.gamepadManager.lastButtons.rt) {
+            this.clearAutocomplete();
             this.historyManager.redo().then(op => {
                 if (op) {
+                    this.clearAutocomplete();
                     this.showNotification(`Redo: ${op.type}`);
 
                     if (op.navigateTo) {
@@ -272,18 +401,31 @@ export class EditorMode extends TextEntryMode {
         // Navigation
         const navLeft = justPressed('left');
         const navRight = justPressed('right');
-        // navUp/Down unused in override currently but good to have if needed, or remove.
-        // Actually I don't use navUp/Down in the override block below.
+        const navUp = justPressed('up');
+        const navDown = justPressed('down');
+        const autocompleteActive = this.hasActiveAutocomplete();
+        let handledAutocompleteNav = false;
+
+        if (!this.isModifierHeld && autocompleteActive && (navUp || navDown) && !(navLeft || navRight)) {
+            if (navDown) {
+                this.autocompleteDropdown.moveSelection(1);
+            } else if (navUp) {
+                this.autocompleteDropdown.moveSelection(-1);
+            }
+            handledAutocompleteNav = true;
+        }
 
         // Base Navigation
         // Custom Sticky Column Logic for Up/Down
-        if (justPressed('up') || justPressed('down')) {
-            cursor = this.navigateVertical(dpad, cursor, content);
-        } else {
-            // Left/Right handled by super
-            // Mask Up/Down so super doesn't double-process if we accidentally let it
-            const horizontalDpad = { ...dpad, up: false, down: false };
-            cursor = this.navigate(horizontalDpad, cursor, content, false);
+        if (!handledAutocompleteNav) {
+            if (navUp || navDown) {
+                cursor = this.navigateVertical(dpad, cursor, content);
+            } else {
+                // Left/Right handled by super
+                // Mask Up/Down so super doesn't double-process if we accidentally let it
+                const horizontalDpad = { ...dpad, up: false, down: false };
+                cursor = this.navigate(horizontalDpad, cursor, content, false);
+            }
         }
 
         handledNav = cursor !== part.cursor;
@@ -291,7 +433,7 @@ export class EditorMode extends TextEntryMode {
         if (handledNav) {
             // If moved (Left/Right), update Goal Column
             // Vertical moves (handled above) do NOT update Goal Column
-            if (justPressed('left') || justPressed('right')) {
+            if (navLeft || navRight) {
                 this.updateGoalColumn(content, cursor);
             }
         }
@@ -334,6 +476,10 @@ export class EditorMode extends TextEntryMode {
             }
         }
 
+        if (navLeft || navRight || (this.isModifierHeld && (navUp || navDown))) {
+            this.clearAutocomplete();
+        }
+
 
 
 
@@ -371,6 +517,7 @@ export class EditorMode extends TextEntryMode {
 
         // VISUAL SELECT TRIGGER: Hold Y + Press RB
         if (this.isModifierHeld && frameInput.buttons.rb && !this.gamepadManager.lastButtons?.rb) {
+            this.clearAutocomplete();
             this.showNotification("Visual Select Mode Entered");
 
             // We need to initialize the mode. 
@@ -406,6 +553,7 @@ export class EditorMode extends TextEntryMode {
             }
 
             if (found) {
+                this.clearAutocomplete();
                 const tx = parseInt(found[1]);
                 const ty = parseInt(found[2]);
                 const tagStart = found.index;
@@ -548,6 +696,7 @@ export class EditorMode extends TextEntryMode {
                     this.onContentChange?.();
                 }
 
+                this.clearAutocomplete();
                 this.renderer.render(part, this.selectionAnchor);
                 this.visualizer.update(frameInput, state.mode, this.typingEngine.mappings, this.typingEngine.state.punctuationLayer);
                 this.gamepadManager.lastButtons = { ...frameInput.buttons };
@@ -582,6 +731,9 @@ export class EditorMode extends TextEntryMode {
 
                     // If atomic or explicit text change, sync engine
                     this.typingEngine.reset(result.newContent);
+                    if (this.typingEngine.state) {
+                        this.typingEngine.state.cursor = result.newCursor;
+                    }
                     this.lastEngineTextLength = result.newContent.length;
                     this.onContentChange?.();
                 } else {
@@ -593,6 +745,16 @@ export class EditorMode extends TextEntryMode {
             }
 
             this.renderIfChanged(this.renderer, part.content, part.cursor, part, this.selectionAnchor, this.isModifierHeld, this.typingEngine.getFormattedSyllable());
+
+            if (result.diff !== 0) {
+                if (result.newContent !== content) {
+                    this.updateAutocomplete(part.content, part.cursor);
+                } else {
+                    this.clearAutocomplete();
+                }
+            } else if (this.hasActiveAutocomplete()) {
+                this.autocompleteDropdown?.reposition?.();
+            }
 
             // "handledAtomic" check in original was just to avoid overwriting lastLength, but we handled that.
             // visualizer update follows.
@@ -641,6 +803,7 @@ export class EditorMode extends TextEntryMode {
 
             this.updateGoalColumn(newContent, part.cursor);
 
+            this.clearAutocomplete();
             this.renderIfChanged(this.renderer, part.content, part.cursor, part, this.selectionAnchor, this.isModifierHeld, this.typingEngine.getFormattedSyllable());
             this.typingEngine.reset(newContent);
             this.lastEngineTextLength = newContent.length;

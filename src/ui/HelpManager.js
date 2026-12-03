@@ -76,6 +76,14 @@ export class HelpManager {
                     <p><i class="fa-solid fa-y icon-yellow"></i> + <strong>RB</strong>: Enter Visual Select Mode</p>
                     <p><i class="fa-solid fa-y icon-yellow"></i> + <strong>LT</strong>: Undo</p>
                     <p><i class="fa-solid fa-y icon-yellow"></i> + <strong>RT</strong>: Redo</p>
+
+                    <h3>Autocomplete</h3>
+                    <p>Enabled by default in Settings (<strong>Autocomplete</strong>). As you type Kalob lexemes (with <code>u</code> acting as a compound word boundary), suggestions and their English meanings appear below the cursor.</p>
+                    <p><i class="fa-solid fa-arrows-up-down icon-purple"></i> <strong>Up / Down</strong>: Navigate suggestions</p>
+                    <p><strong>RB</strong>: Complete selected suggestion</p>
+                    <p><strong>LB</strong>: Backspace and update suggestions</p>
+                    <p><i class="fa-solid fa-arrows-left-right icon-purple"></i> <strong>Left / Right</strong>: Move cursor and clear dropdown</p>
+                    <p><i class="fa-solid fa-square-caret-right icon-grey"></i> <strong>Start</strong>: Clear dropdown (press again to open Gutter)</p>
                 `
             },
             {

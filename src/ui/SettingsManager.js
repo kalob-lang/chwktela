@@ -12,6 +12,7 @@ export class SettingsManager extends SubMenu {
             visualizerPlacement: 'BOTTOM_CENTER',
             cursorType: 'BAR',
             spellcheck: false,
+            autocomplete: true,
             defaultFont: 'Courier New',
             defaultFontSize: '24px'
         };
@@ -21,6 +22,7 @@ export class SettingsManager extends SubMenu {
             { key: 'visualizerPlacement', label: 'Vis. Placement', type: 'select', values: ['BOTTOM_CENTER', 'BOTTOM_OUTER', 'TOP_CENTER', 'TOP_OUTER'] },
             { key: 'cursorType', label: 'Cursor Type', type: 'select', values: ['BAR', 'BLOCK', 'UNDERLINE'] },
             { key: 'spellcheck', label: 'Spellcheck', type: 'toggle' },
+            { key: 'autocomplete', label: 'Autocomplete', type: 'toggle' },
             { key: 'defaultFont', label: 'Default Font', type: 'select', values: AVAILABLE_BOOK_FONTS },
             { key: 'defaultFontSize', label: 'Default Font Size', type: 'select', values: AVAILABLE_BOOK_FONT_SIZES },
             { key: 'done', label: 'Done', type: 'action', className: 'done-btn' }

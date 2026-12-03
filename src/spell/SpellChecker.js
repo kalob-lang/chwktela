@@ -9,6 +9,7 @@ import {
 } from 'kalob-spell';
 import { fromLatin, toLatin, toLatinWithMap } from '../scripts/ScriptRegistry.js';
 import { getOrderedPartEntries as getOrderedGridPartEntries } from '../book/partOrder.js';
+import { computeAutocompleteSuggestions } from './AutocompleteEngine.js';
 
 export const IGNORE_WORDS_STORAGE_KEY = 'ignore_words';
 export const ADD_WORDS_STORAGE_KEY = 'add_words';
@@ -466,6 +467,18 @@ export class SpellChecker {
     }
 
     return out;
+  }
+
+  getAutocompleteSuggestions(content, cursor, scriptName) {
+    const activeScript = this._resolveScriptName(scriptName);
+    return computeAutocompleteSuggestions({
+      content,
+      cursor,
+      activeScript,
+      kalobSpell: this.kalobSpell,
+      firstPartRegex,
+      middlePartRegex,
+    });
   }
 }
 

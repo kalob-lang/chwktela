@@ -66,6 +66,7 @@ document.querySelector('#app').innerHTML = `
         <div id="finding-gutter" class="finding-gutter checking-gutter" style="display: none;"></div>
         <div id="editor-view" class="custom-editor" tabindex="0"></div>
         <div id="checking-corrections-dropdown" class="checking-corrections-dropdown" style="display: none;"></div>
+        <div id="autocomplete-dropdown" class="autocomplete-dropdown checking-corrections-dropdown" style="display: none;"></div>
     </div>
 
     <div class="bottom-bar" id="bottom-bar">
@@ -400,6 +401,8 @@ const editorMode = new EditorMode({
   visualizer,
   gamepadManager,
   renderer: editorRenderer,
+  settingsManager,
+  spellChecker,
   showNotification: (msg) => showNotification(msg),
   onContentChange: () => updateCheckIndicator(),
   onVisualSelect: (cursor) => {
@@ -606,6 +609,9 @@ focusManager.onChange = (mode) => {
   }
   if (mode !== 'FINDING') {
     findingMode.hideUI();
+  }
+  if (mode !== 'EDITOR') {
+    editorMode.clearAutocomplete?.();
   }
 
   const editorViewEl = document.getElementById('editor-view');
@@ -1157,6 +1163,9 @@ settingsManager.onUpdate = (config) => {
   }
 
   // Refresh Editor to reflect cursor changes immediately
+  if (config.autocomplete === false) {
+    editorMode.clearAutocomplete?.();
+  }
 
   if (focusManager.mode === 'EDITOR' || focusManager.mode === 'GUTTER' || settingsManager.isOpen) {
     const part = bookManager.getCurrentPart();
