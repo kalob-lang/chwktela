@@ -1,4 +1,5 @@
 import { SubMenu } from './SubMenu.js';
+import { AVAILABLE_BOOK_FONTS, AVAILABLE_BOOK_FONT_SIZES } from './BookMenu.js';
 
 export class SettingsManager extends SubMenu {
     constructor() {
@@ -10,7 +11,9 @@ export class SettingsManager extends SubMenu {
             deadzone: 0.5,
             visualizerPlacement: 'BOTTOM_CENTER',
             cursorType: 'BAR',
-            spellcheck: false
+            spellcheck: false,
+            defaultFont: 'Courier New',
+            defaultFontSize: '24px'
         };
 
         this.options = [
@@ -18,6 +21,8 @@ export class SettingsManager extends SubMenu {
             { key: 'visualizerPlacement', label: 'Vis. Placement', type: 'select', values: ['BOTTOM_CENTER', 'BOTTOM_OUTER', 'TOP_CENTER', 'TOP_OUTER'] },
             { key: 'cursorType', label: 'Cursor Type', type: 'select', values: ['BAR', 'BLOCK', 'UNDERLINE'] },
             { key: 'spellcheck', label: 'Spellcheck', type: 'toggle' },
+            { key: 'defaultFont', label: 'Default Font', type: 'select', values: AVAILABLE_BOOK_FONTS },
+            { key: 'defaultFontSize', label: 'Default Font Size', type: 'select', values: AVAILABLE_BOOK_FONT_SIZES },
             { key: 'done', label: 'Done', type: 'action', className: 'done-btn' }
         ];
     }
@@ -101,7 +106,10 @@ export class SettingsManager extends SubMenu {
     }
 
     adjustSelect(option, dir) {
-        const currIdx = option.values.indexOf(this.config[option.key]);
+        let currIdx = option.values.indexOf(this.config[option.key]);
+        if (currIdx === -1) {
+            currIdx = option.key === 'defaultFontSize' ? Math.max(0, option.values.indexOf('24px')) : 0;
+        }
         const nextIdx = (currIdx + dir + option.values.length) % option.values.length;
         this.config[option.key] = option.values[nextIdx];
         this.render();

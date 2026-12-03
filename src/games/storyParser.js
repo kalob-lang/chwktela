@@ -1,3 +1,5 @@
+import { canonicalizeGameText } from './inputEquivalence.js';
+
 const BLANK_REGEX = /\[([^\]|]+)(?:\|([^\]]*))?\]/g;
 
 /**
@@ -84,7 +86,12 @@ export function evaluateBlankState(
     const normalizedEntered = normalizeScript ? normalizeScript(entered).trim() : entered;
     const normalizedExpected = normalizeExpected ? normalizeExpected(expected).trim() : expected;
 
-    if (entered === expected || normalizedEntered === normalizedExpected) {
+    if (
+        entered === expected ||
+        normalizedEntered === normalizedExpected ||
+        canonicalizeGameText(entered) === canonicalizeGameText(expected) ||
+        canonicalizeGameText(normalizedEntered) === canonicalizeGameText(normalizedExpected)
+    ) {
         return { valid: true, status: 'correct' };
     }
 

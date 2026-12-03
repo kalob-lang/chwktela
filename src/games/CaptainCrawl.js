@@ -1,4 +1,5 @@
 import { parseStoryLevel } from './storyParser.js';
+import { matchEquivalentPrefix } from './inputEquivalence.js';
 import { COMBINING_MARK_RE, nextCodePoint, stepClusterRight } from '../utils/textClusters.js';
 
 export const CAPTAIN_CRAWL_PROGRESS_STORAGE_KEY = 'captain_crawl_progress';
@@ -166,7 +167,7 @@ export function buildCaptainCrawlStoryLines(
     const flushLine = () => {
         if (lineTokens.length === 0) return;
         const promptText = lineTokens.map((t) => t.displayText).join('');
-        const targetText = lineTokens.map((t) => t.targetText).join('');
+        const targetText = lineTokens.map((t) => t.targetText).join('').normalize('NFD');
         if (targetText.length > 0) {
             lines.push({
                 lineIndex: lines.length,
@@ -310,6 +311,7 @@ export class CaptainCrawlGame {
 
         const viewportHeightPx = this._measureViewportHeight() || this.viewportHeightFallback;
         const initialTopOffsetPx = Math.max(92, Math.round(viewportHeightPx * 0.26));
+        const linePairHeightPx = this._computeLinePairHeight();
 
         this._clearGutterFlash();
         this.playState = {
@@ -326,7 +328,7 @@ export class CaptainCrawlGame {
             startTimeMs: null,
             elapsedMs: 0,
             scrollOffsetPx: 0,
-            linePairHeightPx: CAPTAIN_CRAWL_LINE_PAIR_HEIGHT,
+            linePairHeightPx,
             viewportHeightPx,
             initialTopOffsetPx,
             errors: 0,
@@ -367,6 +369,27 @@ export class CaptainCrawlGame {
 
         this.renderActivePart();
         return true;
+    }
+
+    _computeLinePairHeight() {
+        const rawFontSize =
+            this.bookManager?.metadata?.fontSize ||
+            (typeof document !== 'undefined'
+                ? document.documentElement?.style?.getPropertyValue('--app-font-size')
+                : '') ||
+            '24px';
+        const parsed = parseInt(rawFontSize, 10);
+        const fontSizePx = Number.isFinite(parsed) && parsed > 0 ? parsed : 24;
+        if (fontSizePx === 24) {
+            return CAPTAIN_CRAWL_LINE_PAIR_HEIGHT;
+        }
+        return Math.max(52, Math.round((fontSizePx / 24) * CAPTAIN_CRAWL_LINE_PAIR_HEIGHT));
+    }
+
+    syncFontSize() {
+        if (!this.playState) return;
+        this.playState.linePairHeightPx = this._computeLinePairHeight();
+        this._dirtyDom = true;
     }
 
     _now() {
@@ -684,17 +707,9 @@ export class CaptainCrawlGame {
         const activeLine = ps.lines[ps.activeLineIndex];
         if (!activeLine) return { accepted: false, reason: 'no_line' };
 
+        const prefixBefore = activeLine.targetText.slice(0, activeLine.typedLen);
         const remaining = activeLine.targetText.slice(activeLine.typedLen);
-        let matchedLen = 0;
-
-        if (remaining.startsWith(added)) {
-            matchedLen = added.length;
-        } else {
-            const normAdded = added.normalize('NFD');
-            if (remaining.startsWith(normAdded)) {
-                matchedLen = normAdded.length;
-            }
-        }
+        const matchedLen = matchEquivalentPrefix(remaining, added, prefixBefore);
 
         if (matchedLen > 0) {
             if (!ps.hasStartedTyping) {

@@ -195,6 +195,7 @@ let currentNotificationTimeout = null;
 
 const bookManager = new BookManager();
 bookManager.setTypingEngine(typingEngine);
+bookManager.setSettingsManager(settingsManager);
 const historyManager = new HistoryManager(bookManager);
 const focusManager = new FocusManager();
 
@@ -515,6 +516,7 @@ storySolver = new StorySolverGame({
   overviewMode,
   gamepadManager,
   renderer: editorRenderer,
+  settingsManager,
   spellChecker,
   visualizer,
   gameMenu,
@@ -897,29 +899,29 @@ bookMenu.onAction = (action) => {
     updateCheckIndicator();
   } else if (action === 'new') {
     inputRouter.requestConfirm('Create new book? Unsaved changes will be lost.', () => {
-      // Get Defaults from Mapping
-      // CORRECTION: typingEngine.mappings IS the current active mapping object.
+      // Get Defaults from Mapping & Settings
       const mapping = typingEngine.mappings;
       const bookName = mapping?.STARTING_BOOK_NAME || "Untitled Book";
       const partName = mapping?.STARTING_MAIN_NAME || "Main";
       const writingSystem = typingEngine.currentMappingName;
-      // Font is harder to guess, defaulting to current or from mapping if we had it there?
-      // User didn't specify font in mapping, so stick to current set font or default.
-      const rootStyle = getComputedStyle(document.documentElement);
-      const currentFont = rootStyle.getPropertyValue('--app-font').trim().replace(/['"]/g, '') || "Courier New";
-      const currentFontSize = rootStyle.getPropertyValue('--app-font-size').trim() || bookManager.metadata?.fontSize || "24px";
+      const defaultFont = settingsManager.config.defaultFont || "Courier New";
+      const defaultFontSize = settingsManager.config.defaultFontSize || "24px";
 
       if (bookManager.startNewBook) {
-        bookManager.startNewBook(partName, writingSystem, currentFont, currentFontSize);
+        bookManager.startNewBook(partName, writingSystem, defaultFont, defaultFontSize);
         bookManager.setBookName(bookName); // Updates filename too
       } else {
         // Fallback if startNewBook missing (it shouldn't be)
         bookManager.loadBook({}, "untitled.htz");
         bookManager.createPart(0, 0);
         bookManager.setBookName(bookName);
+        bookManager.metadata.font = defaultFont;
+        bookManager.metadata.fontSize = defaultFontSize;
         const p = bookManager.getPart(0, 0);
         if (p) p.name = partName;
       }
+
+      applyBookMetadata(bookManager.metadata);
 
       // Update Editor State
       const part = bookManager.getCurrentPart();
@@ -1150,6 +1152,9 @@ settingsManager.onUpdate = (config) => {
 
   typingEngine.mapper.DEADZONE = config.deadzone;
 
+  if (storySolver?.isActive?.()) {
+    storySolver.applyDefaultFontSettings?.();
+  }
 
   // Refresh Editor to reflect cursor changes immediately
 
@@ -1444,6 +1449,9 @@ window.addEventListener('request-citation-insert', (e) => {
     }, 100);
   } else {
     // New Session
+    bookManager.metadata.font = settingsManager.config.defaultFont || bookManager.metadata.font;
+    bookManager.metadata.fontSize = settingsManager.config.defaultFontSize || bookManager.metadata.fontSize;
+    applyBookMetadata(bookManager.metadata);
     focusManager.setMode('EDITOR');
   }
 

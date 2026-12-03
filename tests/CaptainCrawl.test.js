@@ -472,4 +472,169 @@ describe('Captain Crawl Game Mode', () => {
         expect(storySolver.phase).toBe('browser');
         expect(storySolver.activeGameType).toBe('captain_crawl');
     });
+
+    it('uses settingsManager defaultFont and defaultFontSize in Captain Crawl and scales linePairHeightPx', () => {
+        bookManager.loadBook({
+            '0,0': { name: 'My Note', content: 'original prose', cursor: 0 },
+        }, 'Personal Book');
+        bookManager.metadata.font = 'Arial';
+        bookManager.metadata.fontSize = '14px';
+
+        const customSettings = {
+            config: {
+                cursorType: 'BAR',
+                spellcheck: false,
+                defaultFont: 'Noto Sans',
+                defaultFontSize: '36px',
+            },
+        };
+        const solverWithSettings = new StorySolverGame({
+            typingEngine,
+            bookManager,
+            focusManager,
+            gridOverview,
+            overviewMode,
+            gamepadManager,
+            renderer,
+            settingsManager: customSettings,
+            visualizer,
+            gameMenu,
+            levelSubmitModal,
+            storyCompleteModal,
+            victoryModalDelayMs: 0,
+            showNotification: () => {},
+            updateStatusText: () => {},
+        });
+
+        solverWithSettings.enterLevelBrowser({ difficulty: 'Easy', blanks: 'Answer', writingSystem: 'Latin' }, 'captain_crawl');
+        expect(solverWithSettings.startLevel('0,0')).toBe(true);
+        expect(bookManager.metadata.font).toBe('Noto Sans');
+        expect(bookManager.metadata.fontSize).toBe('36px');
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Noto Sans');
+        expect(document.documentElement.style.getPropertyValue('--app-font-size')).toBe('36px');
+        expect(solverWithSettings.captainCrawl.playState.linePairHeightPx).toBe(Math.round((36 / 24) * 76));
+
+        solverWithSettings.exitGame();
+        expect(bookManager.metadata.font).toBe('Arial');
+        expect(bookManager.metadata.fontSize).toBe('14px');
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Arial');
+        expect(document.documentElement.style.getPropertyValue('--app-font-size')).toBe('14px');
+    });
+
+    it('treats colon ":" as synonymous with diaeresis combining mark and accepts any Unicode comma in Captain Crawl', () => {
+        // 1. Target has ':' after preceding glyph (Abugida level 0,0 has q̇ɽƞ:sʌ̀ɽv), player types diaeresis '\u0308'
+        storySolver.customLevelsByScript.Abugida = {
+            '4,4': {
+                name: 'Colon Diaeresis Comma Test',
+                cursor: 0,
+                content: '1. Test\nq\u0307ɽƞ:sʌ\u0300ɽv, ʊ\u0300ƞↄ\u0308cɥ\u0307ꞁ\u0308\u060C c\u0331: c\u0331\u0308',
+            },
+        };
+        storySolver.enterLevelBrowser({ difficulty: 'Easy', blanks: 'Answer', writingSystem: 'Abugida' }, 'captain_crawl');
+        expect(storySolver.startLevel('4,4')).toBe(true);
+        const crawl = storySolver.captainCrawl;
+
+        // Type 'q\u0307ɽƞ'
+        for (const ch of ['q', '\u0307', 'ɽ', 'ƞ']) {
+            expect(crawl.acceptTypedText(ch, { nowMs: 100, gamepad: mockGamepad }).accepted).toBe(true);
+        }
+        // Target expects ':', player types '\u0308' -> accepted!
+        expect(crawl.acceptTypedText('\u0308', { nowMs: 120, gamepad: mockGamepad }).accepted).toBe(true);
+        for (const ch of ['s', 'ʌ', '\u0300', 'ɽ', 'v']) {
+            expect(crawl.acceptTypedText(ch, { nowMs: 140, gamepad: mockGamepad }).accepted).toBe(true);
+        }
+
+        // Target expects ASCII ',', player types U+3001 '、' -> accepted!
+        expect(crawl.acceptTypedText('\u3001', { nowMs: 160, gamepad: mockGamepad }).accepted).toBe(true);
+        expect(crawl.acceptTypedText(' ', { nowMs: 170, gamepad: mockGamepad }).accepted).toBe(true);
+
+        // Next word has 'ʊ\u0300ƞↄ\u0308cɥ\u0307ꞁ\u0308\u060C': type ':' for first '\u0308', '\u0308' for second '\u0308', and '\u2E41' for '\u060C'
+        for (const ch of ['ʊ', '\u0300', 'ƞ', 'ↄ', ':', 'c', 'ɥ', '\u0307', 'ꞁ', '\u0308', '\u2E41', ' ']) {
+            expect(crawl.acceptTypedText(ch, { nowMs: 180, gamepad: mockGamepad }).accepted).toBe(true);
+        }
+
+        // Aspiration + colon <-> diaeresis: 'c\u0331:' typed with '\u0308', and 'c\u0331\u0308' typed with ':'
+        for (const ch of ['c', '\u0331', '\u0308', ' ', 'c', '\u0331', ':']) {
+            expect(crawl.acceptTypedText(ch, { nowMs: 200, gamepad: mockGamepad }).accepted).toBe(true);
+        }
+        expect(crawl.playState.completed).toBe(true);
+        expect(crawl.playState.errors).toBe(0);
+    });
+
+    it('supports all requested comma codepoints (U+060C, U+2E32, U+2E34, U+2E41, U+3001, U+FF64, etc.) and prevents bare diaeresis without preceding glyph', () => {
+        storySolver.enterLevelBrowser({ difficulty: 'Easy', blanks: 'Answer', writingSystem: 'Latin' }, 'captain_crawl');
+        storySolver.customLevels['4,5'] = {
+            name: 'Comma & Onset',
+            cursor: 0,
+            content: '1. Line\n: a, b, c, d, e, f, g',
+        };
+        expect(storySolver.startLevel('4,5')).toBe(true);
+        const crawl = storySolver.captainCrawl;
+
+        // Bare diaeresis at start of line with no preceding glyph must NOT match ':'
+        expect(crawl.acceptTypedText('\u0308', { nowMs: 100, gamepad: mockGamepad }).accepted).toBe(false);
+        expect(crawl.playState.errors).toBe(1);
+
+        // Actual ':' matches ':'
+        expect(crawl.acceptTypedText(':', { nowMs: 110, gamepad: mockGamepad }).accepted).toBe(true);
+
+        const commas = ['\u060C', '\u2E32', '\u2E34', '\u2E41', '\u3001', '\uFF64', '\u{1144D}'];
+        const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+        for (let i = 0; i < letters.length; i++) {
+            expect(crawl.acceptTypedText(' ', { nowMs: 120 + i * 10, gamepad: mockGamepad }).accepted).toBe(true);
+            expect(crawl.acceptTypedText(letters[i], { nowMs: 125 + i * 10, gamepad: mockGamepad }).accepted).toBe(true);
+            if (i < letters.length - 1) {
+                expect(crawl.acceptTypedText(commas[i], { nowMs: 128 + i * 10, gamepad: mockGamepad }).accepted).toBe(true);
+            }
+        }
+        expect(crawl.playState.completed).toBe(true);
+        expect(crawl.playState.errors).toBe(1);
+    });
+
+    it('accepts Abugida TypingEngine inputs for diaeresis/colon and punctuation-layer comma via handleEditorInput', () => {
+        storySolver.enterLevelBrowser({ difficulty: 'Easy', blanks: 'Answer', writingSystem: 'Abugida' }, 'captain_crawl');
+        storySolver.customLevels['4,6'] = {
+            name: 'Gamepad Equiv',
+            cursor: 0,
+            content: '1. Line\nc:c\u0308,',
+        };
+        expect(storySolver.startLevel('4,6')).toBe(true);
+        const crawl = storySolver.captainCrawl;
+
+        const commitMappedChar = (rawChar, stickName = 'left', mode = {}) => {
+            typingEngine.state.pendingChar = rawChar;
+            typingEngine.state.mode = mode.bothTriggers ? 'PUNCTUATION' : (mode.leftTrigger ? 'LEFT_TRIGGER' : 'BASE');
+            typingEngine.state.lastInput = createFrame({ mode });
+            typingEngine.lastFrameSticks = {
+                left: { active: stickName === 'left', sector: 'NORTH' },
+                right: { active: stickName === 'right', sector: 'SOUTH_EAST' },
+            };
+            const releaseFrame = createFrame({ mode });
+            crawl.handleEditorInput(releaseFrame, mockGamepad);
+        };
+
+        // Seed lastButtons
+        crawl.handleEditorInput(createFrame(), mockGamepad);
+
+        // 1. 'c'
+        commitMappedChar('c', 'right');
+        expect(crawl.playState.lines[0].typedLen).toBe(1);
+
+        // 2. Target expects ':', player releases LT+Right SE ('ı̈') -> TypingEngine emits '\u0308' -> accepted!
+        commitMappedChar('ı\u0308', 'right', { leftTrigger: true });
+        expect(crawl.playState.lines[0].typedLen).toBe(2);
+
+        // 3. 'c'
+        commitMappedChar('c', 'right');
+        expect(crawl.playState.lines[0].typedLen).toBe(3);
+
+        // 4. Target expects '\u0308', player releases LT+Left N (':') -> TypingEngine emits ':' -> accepted!
+        commitMappedChar(':', 'left', { leftTrigger: true });
+        expect(crawl.playState.lines[0].typedLen).toBe(4);
+
+        // 5. Target expects ',', player releases Punctuation Layer 0 Left SE ('､' U+FF64) -> accepted & completes!
+        commitMappedChar('､', 'left', { bothTriggers: true });
+        expect(crawl.playState.completed).toBe(true);
+        expect(crawl.playState.errors).toBe(0);
+    });
 });

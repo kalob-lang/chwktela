@@ -743,4 +743,108 @@ describe('Games Menu & Story Solver', () => {
         expect(typingEngine.currentMappingName).toBe('Latin');
         expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Courier New');
     });
+
+    it('uses settingsManager defaultFont and defaultFontSize in Story Solver browser/gameplay and restores user book values on exit', () => {
+        bookManager.loadBook({
+            parts: { '0,0': { name: 'User Part', content: 'prose', cursor: 0 } },
+            metadata: { writingSystem: 'Latin', font: 'Arial', fontSize: '16px' },
+        }, 'user_book.htz');
+
+        const customSettings = {
+            config: {
+                cursorType: 'BAR',
+                spellcheck: false,
+                defaultFont: 'Noto Serif',
+                defaultFontSize: '36px',
+            },
+        };
+        const gameWithSettings = new StorySolverGame({
+            typingEngine,
+            bookManager,
+            focusManager,
+            gridOverview,
+            overviewMode,
+            gamepadManager,
+            renderer,
+            settingsManager: customSettings,
+            spellChecker: null,
+            visualizer: { update: vi.fn() },
+            gameMenu,
+            levelSubmitModal,
+            storyCompleteModal,
+            showNotification: (msg) => notifications.push(msg),
+            onIndicatorsUpdate: () => { indicatorsUpdatedCount++; },
+            victoryModalDelayMs: 0,
+        });
+
+        gameWithSettings.enterLevelBrowser({ writingSystem: 'Abugida' });
+        expect(bookManager.metadata.font).toBe('Noto Serif');
+        expect(bookManager.metadata.fontSize).toBe('36px');
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Noto Serif');
+        expect(document.documentElement.style.getPropertyValue('--app-font-size')).toBe('36px');
+
+        expect(gameWithSettings.startLevel('0,0')).toBe(true);
+        expect(bookManager.metadata.font).toBe('Noto Serif');
+        expect(bookManager.metadata.fontSize).toBe('36px');
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Noto Serif');
+        expect(document.documentElement.style.getPropertyValue('--app-font-size')).toBe('36px');
+
+        // Updating settings while active updates the game immediately
+        customSettings.config.defaultFont = 'DejaVu Sans';
+        customSettings.config.defaultFontSize = '42px';
+        gameWithSettings.applyDefaultFontSettings();
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('DejaVu Sans');
+        expect(document.documentElement.style.getPropertyValue('--app-font-size')).toBe('42px');
+
+        gameWithSettings.exitGame();
+        expect(bookManager.metadata.font).toBe('Arial');
+        expect(bookManager.metadata.fontSize).toBe('16px');
+        expect(document.documentElement.style.getPropertyValue('--app-font')).toBe('Arial');
+        expect(document.documentElement.style.getPropertyValue('--app-font-size')).toBe('16px');
+    });
+
+    it('accepts colon ":" <-> diaeresis combining mark and any Unicode comma in Story Solver blanks', () => {
+        // Direct blank evaluation: colon <-> diaeresis (Latin & Abugida)
+        expect(evaluateBlankState({ entered: 'a:', answer: 'a\u0308' })).toEqual({ valid: true, status: 'correct' });
+        expect(evaluateBlankState({ entered: 'a:', answer: 'ä' })).toEqual({ valid: true, status: 'correct' });
+        expect(evaluateBlankState({ entered: 'a\u0308', answer: 'a:' })).toEqual({ valid: true, status: 'correct' });
+        expect(evaluateBlankState({ entered: 'q\u0307ɽƞ\u0308sʌ\u0300ɽv', answer: 'q\u0307ɽƞ:sʌ\u0300ɽv' })).toEqual({
+            valid: true,
+            status: 'correct',
+        });
+        expect(evaluateBlankState({ entered: 'q\u0307ɽƞ:sʌ\u0300ɽv', answer: 'q\u0307ɽƞ\u0308sʌ\u0300ɽv' })).toEqual({
+            valid: true,
+            status: 'correct',
+        });
+
+        // Direct blank evaluation: comma variants
+        const commaVariants = ['\u002C', '\u060C', '\u2E32', '\u2E34', '\u2E41', '\u3001', '\uFF64', '\uFF0C'];
+        for (const ch of commaVariants) {
+            expect(evaluateBlankState({ entered: `rod${ch} le`, answer: 'rod, le' })).toEqual({
+                valid: true,
+                status: 'correct',
+            });
+            expect(evaluateBlankState({ entered: 'rod, le', answer: `rod${ch} le` })).toEqual({
+                valid: true,
+                status: 'correct',
+            });
+        }
+
+        // End-to-end Story Solver puzzle with Abugida colon/diaeresis and comma blanks
+        storySolver.customLevelsByScript.Abugida = {
+            '4,4': {
+                name: 'Equiv Trial',
+                cursor: 0,
+                content: 'Part 1\n[q\u0307ɽƞ:sʌ\u0300ɽv|food] [ı\u0302ɘ ɽ\u0307v, ꞁ\u0301|phrase].',
+            },
+        };
+        storySolver.enterLevelBrowser({ writingSystem: 'Abugida' });
+        expect(storySolver.startLevel('4,4')).toBe(true);
+
+        const k0 = `${storySolver.playState.storyCoords[0].x},${storySolver.playState.storyCoords[0].y}`;
+        const ps0 = storySolver.partStates.get(k0);
+        ps0.slots[0].entered = 'q\u0307ɽƞ\u0308sʌ\u0300ɽv'; // diaeresis instead of ':'
+        ps0.slots[1].entered = 'ı\u0302ɘ ɽ\u0307v\u3001 ꞁ\u0301'; // U+3001 instead of ','
+        expect(storySolver.countTotalBlankErrors()).toBe(0);
+    });
 });

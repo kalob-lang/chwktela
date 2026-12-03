@@ -20,6 +20,7 @@ export class BookManager {
         this.desiredColumns = new Map();
         this.suspendStorageSave = false;
         this.onMutation = null;
+        this.settingsManager = null;
     }
 
     createSnapshot() {
@@ -54,7 +55,18 @@ export class BookManager {
         this.typingEngine = engine;
     }
 
-    startNewBook(initialPartName = "Main", writingSystem = "Latin", font = "Courier New", fontSize = DEFAULT_BOOK_METADATA.fontSize) {
+    setSettingsManager(settingsManager) {
+        this.settingsManager = settingsManager;
+    }
+
+    startNewBook(
+        initialPartName = "Main",
+        writingSystem = "Latin",
+        font = this.settingsManager?.config?.defaultFont || DEFAULT_BOOK_METADATA.font,
+        fontSize = this.settingsManager?.config?.defaultFontSize || DEFAULT_BOOK_METADATA.fontSize
+    ) {
+        const resolvedFont = font || this.settingsManager?.config?.defaultFont || DEFAULT_BOOK_METADATA.font;
+        const resolvedFontSize = fontSize || this.settingsManager?.config?.defaultFontSize || DEFAULT_BOOK_METADATA.fontSize;
         this.book = {
             "0,0": { name: initialPartName, content: "", cursor: 0 }
         };
@@ -63,8 +75,8 @@ export class BookManager {
         this.filename = "untitled_book.htz";
         this.metadata = {
             writingSystem: writingSystem,
-            font: font,
-            fontSize: fontSize || DEFAULT_BOOK_METADATA.fontSize
+            font: resolvedFont,
+            fontSize: resolvedFontSize
         };
         this.saveToStorage();
     }

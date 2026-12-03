@@ -22,6 +22,7 @@ export class StorySolverGame extends TextEntryMode {
         this.overviewMode = deps.overviewMode;
         this.gamepadManager = deps.gamepadManager;
         this.renderer = deps.renderer;
+        this.settingsManager = deps.settingsManager || deps.renderer?.settingsManager || null;
         this.spellChecker = deps.spellChecker;
         this.visualizer = deps.visualizer;
         this.gameMenu = deps.gameMenu;
@@ -216,6 +217,23 @@ export class StorySolverGame extends TextEntryMode {
         return this.customLevelsByScript[ws];
     }
 
+    _getGameFontSettings() {
+        return {
+            font: this.settingsManager?.config?.defaultFont || null,
+            fontSize: this.settingsManager?.config?.defaultFontSize || null,
+        };
+    }
+
+    _buildLevelMetadata(baseMetadata = {}, writingSystem = 'Latin') {
+        const { font: settingsFont, fontSize: settingsFontSize } = this._getGameFontSettings();
+        return {
+            ...(baseMetadata || {}),
+            writingSystem: writingSystem || baseMetadata?.writingSystem || 'Latin',
+            font: settingsFont || baseMetadata?.font || 'Courier New',
+            fontSize: settingsFontSize || baseMetadata?.fontSize || '24px',
+        };
+    }
+
     _applyEnvironmentMetadata(metadata) {
         const meta = metadata || {};
         const ws = meta.writingSystem || 'Latin';
@@ -226,6 +244,24 @@ export class StorySolverGame extends TextEntryMode {
         if (typeof document !== 'undefined' && document.documentElement?.style) {
             document.documentElement.style.setProperty('--app-font', meta.font || 'Courier New');
             document.documentElement.style.setProperty('--app-font-size', meta.fontSize || '24px');
+        }
+    }
+
+    applyDefaultFontSettings() {
+        if (!this.isActive()) return;
+        const { font: settingsFont, fontSize: settingsFontSize } = this._getGameFontSettings();
+        if (this.bookManager?.metadata) {
+            if (settingsFont) this.bookManager.metadata.font = settingsFont;
+            if (settingsFontSize) this.bookManager.metadata.fontSize = settingsFontSize;
+            this._applyEnvironmentMetadata(this.bookManager.metadata);
+        }
+        if (this.isPlayingCaptainCrawl()) {
+            this.captainCrawl?.syncFontSize?.();
+        }
+        if (this.isPlaying() && this.focusManager?.mode === 'EDITOR') {
+            this.renderActivePart();
+        } else if (this.focusManager?.mode === 'OVERVIEW') {
+            this.gridOverview?.updateView?.(true);
         }
     }
 
@@ -253,11 +289,7 @@ export class StorySolverGame extends TextEntryMode {
         const defaultWs = defaultLevelsBook.metadata?.writingSystem || ws || 'Latin';
         return {
             bookName: defaultLevelsBook.bookName || this.browserBookName,
-            metadata: {
-                writingSystem: defaultWs,
-                font: 'Courier New',
-                ...(defaultLevelsBook.metadata || {}),
-            },
+            metadata: this._buildLevelMetadata(defaultLevelsBook.metadata, defaultWs),
             parts: mergedParts,
         };
     }
@@ -396,7 +428,12 @@ export class StorySolverGame extends TextEntryMode {
         this.playState = null;
         this.pendingCitationSlot = null;
 
-        const restoreMeta = this.savedUserBook?.metadata || { writingSystem: 'Latin', font: 'Courier New' };
+        const { font: settingsFont, fontSize: settingsFontSize } = this._getGameFontSettings();
+        const restoreMeta = this.savedUserBook?.metadata || {
+            writingSystem: 'Latin',
+            font: settingsFont || 'Courier New',
+            fontSize: settingsFontSize || '24px',
+        };
         if (this.savedUserBook && this.bookManager) {
             this.bookManager.restoreSnapshot(this.savedUserBook);
             this.savedUserBook = null;
@@ -621,11 +658,7 @@ export class StorySolverGame extends TextEntryMode {
             };
         }
 
-        const levelMeta = {
-            font: 'Courier New',
-            ...(browserBook.metadata || {}),
-            writingSystem: levelWritingSystem,
-        };
+        const levelMeta = this._buildLevelMetadata(browserBook.metadata, levelWritingSystem);
 
         this.bookManager.loadBook({
             bookName: levelPart.name || 'Story Solver',
@@ -685,11 +718,7 @@ export class StorySolverGame extends TextEntryMode {
 
     _startCaptainCrawlLevel(levelKey, levelPart, browserBook, activeWs) {
         const levelWritingSystem = levelPart.writingSystem || browserBook.metadata?.writingSystem || activeWs || 'Latin';
-        const levelMeta = {
-            font: 'Courier New',
-            ...(browserBook.metadata || {}),
-            writingSystem: levelWritingSystem,
-        };
+        const levelMeta = this._buildLevelMetadata(browserBook.metadata, levelWritingSystem);
 
         this.partStates.clear();
         this.pendingCitationSlot = null;

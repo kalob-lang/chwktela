@@ -4,6 +4,8 @@
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { SettingsManager } from '../src/ui/SettingsManager';
+import { AVAILABLE_BOOK_FONTS, AVAILABLE_BOOK_FONT_SIZES } from '../src/ui/BookMenu';
+import { BookManager } from '../src/data/BookManager';
 
 describe('SettingsManager', () => {
     let settingsManager;
@@ -34,7 +36,9 @@ describe('SettingsManager', () => {
             debug: true,
             deadzone: 0.5,
             visualizerPlacement: 'BOTTOM_CENTER',
-            cursorType: 'BAR'
+            cursorType: 'BAR',
+            defaultFont: 'Courier New',
+            defaultFontSize: '24px'
         }));
     });
 
@@ -101,5 +105,40 @@ describe('SettingsManager', () => {
 
     it('does not include Developer Mode option (moved to DebugMenu)', () => {
         expect(settingsManager.options.some((opt) => opt.key === 'debug')).toBe(false);
+    });
+
+    it('exposes Default Font and Default Font Size options and applies them to newly created books regardless of open book', () => {
+        const fontOpt = settingsManager.options.find((opt) => opt.key === 'defaultFont');
+        const sizeOpt = settingsManager.options.find((opt) => opt.key === 'defaultFontSize');
+
+        expect(fontOpt).toMatchObject({
+            key: 'defaultFont',
+            label: 'Default Font',
+            type: 'select',
+            values: AVAILABLE_BOOK_FONTS,
+        });
+        expect(sizeOpt).toMatchObject({
+            key: 'defaultFontSize',
+            label: 'Default Font Size',
+            type: 'select',
+            values: AVAILABLE_BOOK_FONT_SIZES,
+        });
+
+        settingsManager.adjustSelect(fontOpt, 1);
+        settingsManager.adjustSelect(sizeOpt, 1);
+        expect(settingsManager.config.defaultFont).toBe('Arial');
+        expect(settingsManager.config.defaultFontSize).toBe('28px');
+
+        const bookManager = new BookManager();
+        bookManager.saveToStorage = vi.fn();
+        bookManager.setSettingsManager(settingsManager);
+        bookManager.loadBook({
+            parts: { '0,0': { name: 'Main', content: 'old', cursor: 0 } },
+            metadata: { writingSystem: 'Latin', font: 'Noto Serif', fontSize: '48px' },
+        }, 'open_book.htz');
+
+        bookManager.startNewBook('Main', 'Latin');
+        expect(bookManager.metadata.font).toBe('Arial');
+        expect(bookManager.metadata.fontSize).toBe('28px');
     });
 });
