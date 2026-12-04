@@ -1,81 +1,177 @@
+export const CUSTOM_GAMEPAD_MAPPING_KEY = 'custom_gamepad_mapping';
+
+const RAW_HID_ONLY_PRESETS = new Set([
+    '03000000c82d000009600000',
+    '2dc8-6009',
+]);
+
+/**
+ * Extract normalized `vvvv-pppp` vendor-product key from Chrome/Windows/macOS
+ * `(Vendor: xxxx Product: yyyy)` or Linux/Firefox `xxxx-yyyy-...` gamepad IDs.
+ */
+export function extractVendorProductKey(gamepadId) {
+    if (!gamepadId) return null;
+    const id = gamepadId.toLowerCase();
+
+    const vendorMatch = id.match(/vendor:\s*([0-9a-f]{4})/);
+    const productMatch = id.match(/product:\s*([0-9a-f]{4})/);
+    if (vendorMatch && productMatch) {
+        return `${vendorMatch[1]}-${productMatch[1]}`;
+    }
+
+    const prefixMatch = id.match(/^([0-9a-f]{4})-([0-9a-f]{4})\b/);
+    if (prefixMatch) {
+        return `${prefixMatch[1]}-${prefixMatch[2]}`;
+    }
+
+    return null;
+}
+
 export class ControllerMappings {
     constructor() {
         this.mappings = {};
+        this.userCustomKeys = new Set();
+        this.version = 0;
 
         // SDL Mapping Format: GUID,Name,Mapping
         // We key by a simplified ID string: "VENDOR_PRODUCT" (hex lower)
 
         this.addMapping('03000000c82d000009600000', '8BitDo Pro 3', 'a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,guide:b8,leftstick:b9,rightstick:b10,leftshoulder:b4,rightshoulder:b5,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5');
 
-        // Also add a fallback for the specific Vendor/Product the user reported if GUID logic fails or varies
-        // Vendor: 2dc8, Product: 6009
-        // User Feedback: Start=11, RB=7.
-        // Hypothesizing Switch-style layout via Bluetooth:
-        // B=0, A=1, Y=2, X=3, L=4, R=5, ZL=6, ZR=7, Minus=8, Plus=9, L3=10, R3=11, Home=12, Capture=13
-        // BUT user says Start=11.
-
+        // Vendor: 2dc8, Product: 6009 (raw non-standard HID fallback for Pro 3)
         this.addMapping('2dc8-6009', '8BitDo Pro 3 (User Config)', 'a:b1,b:b0,x:b2,y:b3,back:b10,start:b11,leftstick:b12,rightstick:b13,leftshoulder:b6,rightshoulder:b7,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5');
 
-        // 8BitDo Ultimate Wireless (Standard Layout)
-        // Fixes issue where generic fallback applied Pro 3 mapping to Ultimate
+        // 8BitDo Ultimate Wireless / Pro 2 Wired Controller (Standard Linux/SteamOS layout)
         this.addMapping('2dc8-3106', '8BitDo Ultimate Wireless', 'a:b0,b:b1,x:b2,y:b3,back:b8,start:b9,leftstick:b10,rightstick:b11,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,dpup:b12,dpdown:b13,dpleft:b14,dpright:b15,leftx:a0,lefty:a1,rightx:a2,righty:a3');
 
         this.loadFromStorage();
     }
 
-    addMapping(guidOrId, name, mappingString) {
-        this.mappings[guidOrId.toLowerCase()] = this.parseMapping(mappingString);
+    addMapping(guidOrId, name, mappingString, { isUserCustom = false } = {}) {
+        const key = String(guidOrId || '').toLowerCase();
+        if (!key) return;
+        this.mappings[key] = this.parseMapping(mappingString);
+        if (isUserCustom) {
+            this.userCustomKeys.add(key);
+        }
+    }
+
+    saveCustomMapping(key, name, mappingString) {
+        const normalizedKey = String(key || 'user-custom').toLowerCase();
+        try {
+            let existingByKey = {};
+            const storedRaw = localStorage.getItem(CUSTOM_GAMEPAD_MAPPING_KEY);
+            if (storedRaw) {
+                const parsed = JSON.parse(storedRaw);
+                if (parsed?.byKey && typeof parsed.byKey === 'object') {
+                    existingByKey = parsed.byKey;
+                } else if (parsed?.key && parsed?.mapping && parsed.key !== 'user-custom') {
+                    existingByKey[String(parsed.key).toLowerCase()] = {
+                        key: parsed.key,
+                        name: parsed.name || 'User Calibrated',
+                        mapping: parsed.mapping,
+                    };
+                }
+            }
+
+            const entry = {
+                key: normalizedKey,
+                name: name || 'User Calibrated',
+                mapping: mappingString,
+            };
+            existingByKey[normalizedKey] = entry;
+
+            localStorage.setItem(
+                CUSTOM_GAMEPAD_MAPPING_KEY,
+                JSON.stringify({
+                    version: 2,
+                    activeKey: normalizedKey,
+                    key: normalizedKey,
+                    name: entry.name,
+                    mapping: mappingString,
+                    byKey: existingByKey,
+                })
+            );
+        } catch (e) {
+            console.error('Failed to save custom mapping', e);
+        }
+        this.loadFromStorage();
     }
 
     loadFromStorage() {
         try {
-            const stored = localStorage.getItem('custom_gamepad_mapping');
+            this.userCustomKeys.clear();
+            const stored = localStorage.getItem(CUSTOM_GAMEPAD_MAPPING_KEY);
             if (stored) {
                 const data = JSON.parse(stored);
-                if (data.key && data.mapping) {
-                    console.log("Loaded custom mapping for:", data.key);
-                    this.addMapping(data.key, data.name, data.mapping);
+                if (data.byKey && typeof data.byKey === 'object') {
+                    for (const [k, entry] of Object.entries(data.byKey)) {
+                        if (entry?.mapping) {
+                            this.addMapping(k, entry.name, entry.mapping, { isUserCustom: true });
+                        }
+                    }
+                } else if (data.key && data.mapping) {
+                    console.log('Loaded custom mapping for:', data.key);
+                    this.addMapping(data.key, data.name, data.mapping, { isUserCustom: true });
                 }
             }
         } catch (e) {
-            console.error("Failed to load custom mapping", e);
+            console.error('Failed to load custom mapping', e);
         }
+        this.version += 1;
     }
 
     resolveMappingMatch(gamepad) {
         if (!gamepad || !gamepad.id) {
             return { key: 'default', source: 'default-fallback', mapping: null };
         }
-        // Try to construct a layout-agnostic ID or match name
         const id = gamepad.id.toLowerCase();
+        const isBrowserStandard = gamepad.mapping === 'standard';
+        const vpKey = extractVendorProductKey(id);
 
-        // 1. Precise Match (Vendor-Product)
-        const vendorMatch = id.match(/vendor:\s*([0-9a-f]{4})/);
-        const productMatch = id.match(/product:\s*([0-9a-f]{4})/);
+        // 1. User-calibrated mapping for this specific controller (vendor-product or exact id)
+        if (vpKey && this.userCustomKeys.has(vpKey) && this.mappings[vpKey]) {
+            return { key: vpKey, source: 'user-custom', mapping: this.mappings[vpKey] };
+        }
+        if (this.userCustomKeys.has(id) && this.mappings[id]) {
+            return { key: id, source: 'user-custom', mapping: this.mappings[id] };
+        }
 
-        if (vendorMatch && productMatch) {
-            const key = `${vendorMatch[1]}-${productMatch[1]}`;
-            if (this.mappings[key]) {
-                return { key, source: 'vendor-product', mapping: this.mappings[key] };
+        // 2. Built-in vendor-product preset (skip raw HID presets if browser already uses standard layout)
+        if (vpKey && this.mappings[vpKey]) {
+            if (!isBrowserStandard || !RAW_HID_ONLY_PRESETS.has(vpKey)) {
+                return { key: vpKey, source: 'vendor-product', mapping: this.mappings[vpKey] };
             }
         }
 
-        // 2. Name Match Fallback (e.g. "8BitDo Pro 2" without standard vendor ID string)
-        if (id.includes('8bitdo') || id.includes('pro 2') || id.includes('pro 3')) {
-            // Check if we have a generic '8bitdo' mapping, or reuse the '2dc8-6009' one
-            // We'll return the one we know works for verified 8BitDo users
+        // 3. Generic legacy user-custom mapping (takes priority over raw name fallbacks,
+        // but avoid overriding browser-standard controllers that were never keyed to user-custom)
+        if (!isBrowserStandard && this.userCustomKeys.has('user-custom') && this.mappings['user-custom']) {
+            return { key: 'user-custom', source: 'user-custom', mapping: this.mappings['user-custom'] };
+        }
+
+        // 4. Name fallback for raw non-standard 8BitDo devices only
+        if (!isBrowserStandard && (id.includes('8bitdo') || id.includes('pro 2') || id.includes('pro 3'))) {
             return { key: '2dc8-6009', source: 'name-fallback', mapping: this.mappings['2dc8-6009'] };
         }
 
-        // 3. Fallback to generic user-custom if exists
+        // 5. Fallback to generic user-custom if not browser-standard (already covered above) or browser-standard default
+        if (isBrowserStandard) {
+            return {
+                key: 'default',
+                source: 'browser-standard',
+                mapping: null,
+            };
+        }
+
         if (this.mappings['user-custom']) {
             return { key: 'user-custom', source: 'user-custom', mapping: this.mappings['user-custom'] };
         }
 
         return {
             key: 'default',
-            source: gamepad.mapping === 'standard' ? 'browser-standard' : 'default-fallback',
-            mapping: null
+            source: 'default-fallback',
+            mapping: null,
         };
     }
 
@@ -91,14 +187,16 @@ export class ControllerMappings {
     parseMapping(str) {
         const map = { buttons: {}, axes: {} };
         const parts = str.split(',');
+        const dpadTargets = new Set(['dpup', 'dpdown', 'dpleft', 'dpright']);
 
         parts.forEach(part => {
             if (!part.includes(':')) return;
             const [target, source] = part.split(':');
 
-            // source is like 'b0', 'a1', 'h0.1', '+a5', '-a5'
             if (source.startsWith('b')) {
                 map.buttons[target] = parseInt(source.substring(1));
+            } else if ((source.startsWith('+a') || source.startsWith('-a')) && dpadTargets.has(target)) {
+                map.buttons[target] = source;
             } else if (source.startsWith('a')) {
                 map.axes[target] = parseInt(source.substring(1));
             } else if (source.startsWith('+a')) {
@@ -114,8 +212,7 @@ export class ControllerMappings {
     }
 
     apply(gamepad, mapping, state) {
-        // ... (This method was unused in previous logic, relying on getIndices instead)
-        // Leaving it or removing it? getIndices is the primary way InputMapper consumes this.
+        // Primary consumption happens through getIndices
     }
 
     getIndices(gamepad) {
@@ -144,7 +241,13 @@ export class ControllerMappings {
                 l3: mapping.buttons.leftstick ?? 10,
                 r3: mapping.buttons.rightstick ?? 11,
                 lt: mapping.buttons.lefttrigger, // might be defined if button
-                rt: mapping.buttons.righttrigger
+                rt: mapping.buttons.righttrigger,
+                dpad: {
+                    up: mapping.buttons.dpup,
+                    down: mapping.buttons.dpdown,
+                    left: mapping.buttons.dpleft,
+                    right: mapping.buttons.dpright,
+                },
             }
         };
     }

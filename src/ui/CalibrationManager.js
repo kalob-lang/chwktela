@@ -1,4 +1,4 @@
-import { ControllerMappings } from '../input/ControllerMappings.js';
+import { extractVendorProductKey } from '../input/ControllerMappings.js';
 
 export class CalibrationManager {
     constructor(gamepadManager, inputMapper, onClose) {
@@ -125,15 +125,10 @@ export class CalibrationManager {
         const mappingString = parts.join(',');
         const gamepad = this.gamepadManager.getActiveGamepad();
         if (gamepad) {
-            const id = gamepad.id.toLowerCase();
-            const vendorMatch = id.match(/vendor:\s*([0-9a-f]{4})/);
-            const productMatch = id.match(/product:\s*([0-9a-f]{4})/);
-            let key = 'user-custom';
-            if (vendorMatch && productMatch) {
-                key = `${vendorMatch[1]}-${productMatch[1]}`;
-            }
-            localStorage.setItem('custom_gamepad_mapping', JSON.stringify({ key, name: 'User Calibrated', mapping: mappingString }));
-            this.inputMapper.mappings.loadFromStorage();
+            const vpKey = extractVendorProductKey(gamepad.id);
+            const fallbackId = gamepad.id ? gamepad.id.trim().toLowerCase() : 'user-custom';
+            const key = vpKey || fallbackId || 'user-custom';
+            this.inputMapper.mappings.saveCustomMapping(key, 'User Calibrated', mappingString);
         }
 
         this.stop();

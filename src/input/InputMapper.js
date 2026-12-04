@@ -18,7 +18,7 @@ export class InputMapper {
 
         const desc = this.mappings.getMappingDescription(gamepad);
         const slotKey = gamepad.index ?? 'unknown';
-        const signature = `${gamepad.id || ''}|${gamepad.mapping || ''}|${desc.key}|${desc.source}`;
+        const signature = `${gamepad.id || ''}|${gamepad.mapping || ''}|${desc.key}|${desc.source}|${this.mappings.version || 0}`;
         if (this._loggedMappings.get(slotKey) !== signature) {
             this._loggedMappings.set(slotKey, signature);
             if (gamepad.id) {

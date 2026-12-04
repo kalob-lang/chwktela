@@ -4,6 +4,8 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { GamepadManager } from '../src/input/GamepadManager';
 import { InputMapper } from '../src/input/InputMapper';
+import { ControllerMappings, CUSTOM_GAMEPAD_MAPPING_KEY, extractVendorProductKey } from '../src/input/ControllerMappings';
+import { CalibrationManager } from '../src/ui/CalibrationManager';
 import { logger } from '../src/utils/DebugLogger';
 
 function makePad(index, id, { axes = [0, 0, 0, 0], pressedButtons = [], mapping = 'standard', timestamp = 100 } = {}) {
@@ -165,13 +167,14 @@ describe('GamepadManager', () => {
     });
 
     it('logs resolved controller mapping once per controller change in InputMapper', () => {
+        localStorage.clear();
         const mapper = new InputMapper();
-        const padExact = makePad(0, '8BitDo Pro 3 (Vendor: 2dc8 Product: 6009)');
+        const padExact = makePad(0, '8BitDo Pro 3 (Vendor: 2dc8 Product: 6009)', { mapping: '' });
         mapper.map(padExact);
         mapper.map(padExact);
         mapper.map(padExact);
 
-        const padFallback = makePad(1, '8BitDo Pro 2');
+        const padFallback = makePad(1, '8BitDo Pro 2', { mapping: '' });
         mapper.map(padFallback);
 
         const mappingLogs = logger.logs.filter((l) => l.message.includes('Mapping resolved'));
@@ -184,5 +187,156 @@ describe('GamepadManager', () => {
             matchedKey: '2dc8-6009',
             source: 'name-fallback',
         });
+    });
+
+    it('matches Linux prefix VID-PID for 2dc8-3106 so Start (button 9) works before and after calibration without breaking standard 8BitDo or Xbox pads', () => {
+        localStorage.clear();
+        document.body.innerHTML = `
+            <div id="calibration-modal" style="display:none;"><div class="vis-btn"></div></div>
+            <div id="calibration-prompt"></div>
+            <button id="cal-skip"></button>
+            <button id="cal-cancel"></button>
+        `;
+
+        expect(extractVendorProductKey('2dc8-3106-8BitDo Ultimate Wireless / Pro 2 Wired Controller')).toBe('2dc8-3106');
+        expect(extractVendorProductKey('28de-11ff-Microsoft X-Box 360 pad 0')).toBe('28de-11ff');
+        expect(extractVendorProductKey('8BitDo Pro 3 (Vendor: 2dc8 Product: 6009)')).toBe('2dc8-6009');
+
+        const mapper = new InputMapper();
+
+        // 1. Before calibration: Linux 2dc8-3106 matches 2dc8-3106 preset (start: b9), NOT 2dc8-6009 (start: b11)!
+        const eightBitDoStart9 = makePad(1, '2dc8-3106-8BitDo Ultimate Wireless / Pro 2 Wired Controller', {
+            mapping: 'standard',
+            pressedButtons: [9],
+        });
+        const mappedBefore = mapper.map(eightBitDoStart9);
+        expect(mapper.mappings.getMappingDescription(eightBitDoStart9)).toMatchObject({
+            key: '2dc8-3106',
+            source: 'vendor-product',
+        });
+        expect(mappedBefore.buttons.start).toBe(true);
+
+        // 2. Standard 8BitDo without VID-PID stays on browser-standard (start: 9) instead of raw 2dc8-6009 (start: 11)
+        const std8BitDo = makePad(2, '8BitDo Pro 2', { mapping: 'standard', pressedButtons: [9] });
+        expect(mapper.mappings.getMappingDescription(std8BitDo)).toEqual({
+            key: 'default',
+            source: 'browser-standard',
+        });
+        expect(mapper.map(std8BitDo).buttons.start).toBe(true);
+
+        // 3. Even if user manually calibrates a custom Start button (e.g. button 11 or 9) on 2dc8-3106 OR VID-less 8BitDo,
+        // CalibrationManager saves under per-controller key and user calibration overrides preset AND name-fallback!
+        const fakeMgr = {
+            getActiveGamepad: () => eightBitDoStart9,
+            lock: vi.fn(),
+            unlock: vi.fn(),
+        };
+        const cal = new CalibrationManager(fakeMgr, mapper, vi.fn());
+        cal.calibrationData = {
+            buttons: {
+                south: 'b0',
+                east: 'b1',
+                west: 'b2',
+                north: 'b3',
+                lb: 'b4',
+                rb: 'b5',
+                lt: 'b6',
+                rt: 'b7',
+                select: 'b8',
+                start: 'b15',
+                l3: 'b10',
+                r3: 'b11',
+                dpad_up: '-a7',
+                dpad_down: '+a7',
+                dpad_left: '-a6',
+                dpad_right: '+a6',
+            },
+            axes: { lx: 'a0', ly: 'a1', rx: 'a2', ry: 'a3' },
+        };
+        cal.save();
+
+        const customStartPad = makePad(1, '2dc8-3106-8BitDo Ultimate Wireless / Pro 2 Wired Controller', {
+            mapping: 'standard',
+            pressedButtons: [15],
+        });
+        expect(mapper.mappings.getMappingDescription(customStartPad)).toMatchObject({
+            key: '2dc8-3106',
+            source: 'user-custom',
+        });
+        const mappedAfter = mapper.map(customStartPad);
+        expect(mappedAfter.buttons.start).toBe(true);
+
+        // Xbox pad does NOT get overwritten by 2dc8-3106's calibration!
+        const xboxPad = makePad(0, '28de-11ff-Microsoft X-Box 360 pad 0', {
+            mapping: 'standard',
+            pressedButtons: [9],
+        });
+        expect(mapper.mappings.getMappingDescription(xboxPad)).toEqual({
+            key: 'default',
+            source: 'browser-standard',
+        });
+        expect(mapper.map(xboxPad).buttons.start).toBe(true);
+
+        // Axis-based calibrated D-Pad works too (-a7 -> dpup)
+        const dpadAxisPad = makePad(1, '2dc8-3106-8BitDo Ultimate Wireless / Pro 2 Wired Controller', {
+            mapping: 'standard',
+            axes: [0, 0, 0, 0, 0, 0, 0, -0.9],
+        });
+        expect(mapper.map(dpadAxisPad).buttons.dpad.up).toBe(true);
+    });
+
+    it('blocks Steam Input virtual X-Box 360 mirror clones and stale release tails from stealing active focus from physical 8BitDo', () => {
+        const deckPad0 = makePad(0, '28de-11ff-Microsoft X-Box 360 pad 0', { timestamp: 1000 });
+        navigator.getGamepads = vi.fn().mockReturnValue([deckPad0]);
+        manager = new GamepadManager();
+        vi.advanceTimersByTime(20);
+        expect(manager.activeGamepadIndex).toBe(0);
+
+        // Physical 8BitDo connects at [1], Steam Input virtual clone spawns 1s later at [2]
+        vi.advanceTimersByTime(5000);
+        const eightBitDoActive = makePad(1, '2dc8-3106-8BitDo Ultimate Wireless / Pro 2 Wired Controller', {
+            axes: [1, 0, 0, 0],
+            timestamp: 6000,
+        });
+        navigator.getGamepads = vi.fn().mockReturnValue([deckPad0, eightBitDoActive]);
+        vi.advanceTimersByTime(20);
+        expect(manager.activeGamepadIndex).toBe(1);
+
+        vi.advanceTimersByTime(1000);
+        const clonePad1 = makePad(2, '28de-11ff-Microsoft X-Box 360 pad 1', { timestamp: 7000 });
+        navigator.getGamepads = vi.fn().mockReturnValue([deckPad0, eightBitDoActive, clonePad1]);
+        vi.advanceTimersByTime(20);
+
+        // Scenario 1: 8BitDo goes idle, clone [2] has release-tail axis (-0.503) -> MUST NOT switch!
+        const eightBitDoIdle = makePad(1, '2dc8-3106-8BitDo Ultimate Wireless / Pro 2 Wired Controller', {
+            axes: [0, 0, 0, 0],
+            timestamp: 7100,
+        });
+        const cloneTailAxis = makePad(2, '28de-11ff-Microsoft X-Box 360 pad 1', {
+            axes: [-0.503, 0, 0, 0],
+            timestamp: 7099,
+        });
+        navigator.getGamepads = vi.fn().mockReturnValue([deckPad0, eightBitDoIdle, cloneTailAxis]);
+        vi.advanceTimersByTime(20);
+        expect(manager.activeGamepadIndex).toBe(1);
+
+        // Scenario 2: Even with button 8 pressed on clone [2] after idle gap -> MUST NOT steal from physical 8BitDo [1]!
+        vi.advanceTimersByTime(3000);
+        const cloneButton8 = makePad(2, '28de-11ff-Microsoft X-Box 360 pad 1', {
+            pressedButtons: [8],
+            timestamp: 10000,
+        });
+        navigator.getGamepads = vi.fn().mockReturnValue([deckPad0, eightBitDoIdle, cloneButton8]);
+        vi.advanceTimersByTime(20);
+        expect(manager.activeGamepadIndex).toBe(1);
+
+        // Scenario 3: Genuine button press on Steam Deck built-in [0] DOES switch cleanly!
+        const deckButtonPressed = makePad(0, '28de-11ff-Microsoft X-Box 360 pad 0', {
+            pressedButtons: [0],
+            timestamp: 10200,
+        });
+        navigator.getGamepads = vi.fn().mockReturnValue([deckButtonPressed, eightBitDoIdle, clonePad1]);
+        vi.advanceTimersByTime(20);
+        expect(manager.activeGamepadIndex).toBe(0);
     });
 });

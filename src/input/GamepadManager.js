@@ -1,4 +1,5 @@
 import { logger } from '../utils/DebugLogger.js';
+import { extractVendorProductKey } from './ControllerMappings.js';
 
 function summarizeGamepad(gp) {
     if (!gp) return null;
@@ -69,7 +70,10 @@ export class GamepadManager {
 
         this.missingFrames = {};
         this.DISCONNECT_THRESHOLD = 5; // Number of frames to wait before declaring a controller disconnected
+        this.AXIS_SWITCH_HOLD_FRAMES = 3; // Consecutive axis-only frames required after prior input
         this.axisBaselines = {};
+        this._candidateAxisFrames = {};
+        this._connectTimes = {};
         this._pendingActiveReason = null;
         this._pendingActiveDetails = null;
         this._lastActiveId = null;
@@ -116,6 +120,48 @@ export class GamepadManager {
 
     handleDisconnect(gamepad) {
         this.onGamepadDisconnected({ gamepad }, 'manual');
+    }
+
+    _isValveVirtualPad(gp) {
+        if (!gp || !gp.id) return false;
+        return (
+            extractVendorProductKey(gp.id) === '28de-11ff' ||
+            gp.id.toLowerCase().includes('steam virtual gamepad')
+        );
+    }
+
+    /**
+     * Detect whether a Steam/Valve virtual pad (`28de-11ff`) is a redundant mirror clone
+     * of a connected physical external controller so it cannot hijack active input.
+     */
+    _isValveVirtualMirror(gp, allGamepads) {
+        if (!this._isValveVirtualPad(gp) || !allGamepads) return false;
+
+        const externalPads = [];
+        const valvePads = [];
+        for (let i = 0; i < allGamepads.length; i++) {
+            const other = allGamepads[i];
+            if (!other) continue;
+            if (this._isValveVirtualPad(other)) {
+                valvePads.push(other);
+            } else {
+                externalPads.push(other);
+            }
+        }
+
+        if (externalPads.length === 0) return false;
+
+        // Secondary virtual pads (`pad 1`, `pad 2`, ...) when multiple virtual slots exist alongside a physical pad
+        if (/\bpad\s+[1-9]\d*\s*$/i.test(gp.id)) return true;
+        if (valvePads.some((v) => v.index < gp.index)) return true;
+
+        // Virtual pad connected right around/after a physical external controller (e.g. desktop Steam wrapper)
+        const gpConnectTime = this._connectTimes[gp.index] ?? 0;
+        const pairedToExternal = externalPads.some((ext) => {
+            const extConnectTime = this._connectTimes[ext.index] ?? 0;
+            return gpConnectTime > extConnectTime && (gpConnectTime - extConnectTime) <= 5000;
+        });
+        return pairedToExternal;
     }
 
     _captureAxisBaselines(gp) {
@@ -202,11 +248,20 @@ export class GamepadManager {
         this.controllers[gp.index] = gp;
         this.missingFrames[gp.index] = 0; // Reset counter
         this.axisBaselines[gp.index] = this._captureAxisBaselines(gp);
+        this._connectTimes[gp.index] = Date.now();
+        delete this._candidateAxisFrames[gp.index];
 
-        // Default to this one if none active
+        // Default to this one if none active, or replace active if active is a redundant Steam virtual mirror
         if (this.activeGamepadIndex === null) {
             this.activeGamepadIndex = gp.index;
             this._pendingActiveReason = 'initial-connect';
+            this._pendingActiveDetails = { source };
+        } else if (
+            !this._isValveVirtualPad(gp) &&
+            this._isValveVirtualMirror(this.controllers[this.activeGamepadIndex], allGamepads || this._lastGamepadsSnapshot)
+        ) {
+            this.activeGamepadIndex = gp.index;
+            this._pendingActiveReason = 'prefer-physical-over-mirror';
             this._pendingActiveDetails = { source };
         }
 
@@ -231,6 +286,8 @@ export class GamepadManager {
             delete this.controllers[gp.index];
             delete this.missingFrames[gp.index]; // Cleanup counter
             delete this.axisBaselines[gp.index];
+            delete this._connectTimes[gp.index];
+            delete this._candidateAxisFrames[gp.index];
             logger.log('GAMEPAD', `Disconnected [${gp.index}] ${gp.id}`, {
                 source,
                 wasActive,
@@ -363,35 +420,70 @@ export class GamepadManager {
 
         if (activeActivity.active) {
             this._lastActiveInputTime = Date.now();
+            this._candidateAxisFrames = {};
         } else if (this.lockedIndex === null) {
+            const now = Date.now();
             for (let i = 0; i < gamepads.length; i++) {
                 const gp = gamepads[i];
                 if (!gp || gp.index === this.activeGamepadIndex) continue;
 
-                const activity = this.detectActivity(gp, { useBaseline: true });
-                if (activity.active) {
-                    const prevIdx = this.activeGamepadIndex;
-                    const prevGp = prevIdx !== null ? this.controllers[prevIdx] : null;
-                    this.activeGamepadIndex = gp.index;
-                    this._pendingActiveReason = 'input-detected';
-                    this._pendingActiveDetails = {
-                        pressedButtons: activity.pressedButtons,
-                        activeAxes: activity.activeAxes,
-                        prevActiveIndex: prevIdx,
-                        prevActiveId: prevGp?.id || null,
-                        prevActiveHadInput: activeActivity.active
-                    };
-                    this._lastActiveInputTime = Date.now();
-                    break;
+                // Never let a Steam Input virtual mirror clone steal active focus from a connected controller
+                if (currentActiveGp && this._isValveVirtualMirror(gp, gamepads)) {
+                    delete this._candidateAxisFrames[gp.index];
+                    continue;
                 }
+
+                const activity = this.detectActivity(gp, { useBaseline: true });
+                if (!activity.active) {
+                    delete this._candidateAxisFrames[gp.index];
+                    continue;
+                }
+
+                // Ignore stale cached events whose browser timestamp predates the current active pad's last state
+                const recentActiveInput =
+                    this._lastActiveInputTime !== null && (now - this._lastActiveInputTime) < 500;
+                if (
+                    recentActiveInput &&
+                    gp.timestamp &&
+                    currentActiveGp?.timestamp &&
+                    gp.timestamp < currentActiveGp.timestamp
+                ) {
+                    continue;
+                }
+
+                // Require sustained deflection if candidate shows axis-only movement after active controller had input
+                if (activity.pressedButtons.length === 0 && this._lastActiveInputTime !== null) {
+                    const frames = (this._candidateAxisFrames[gp.index] || 0) + 1;
+                    this._candidateAxisFrames[gp.index] = frames;
+                    if (frames < this.AXIS_SWITCH_HOLD_FRAMES) {
+                        continue;
+                    }
+                }
+
+                const prevIdx = this.activeGamepadIndex;
+                const prevGp = prevIdx !== null ? this.controllers[prevIdx] : null;
+                this.activeGamepadIndex = gp.index;
+                this._pendingActiveReason = 'input-detected';
+                this._pendingActiveDetails = {
+                    pressedButtons: activity.pressedButtons,
+                    activeAxes: activity.activeAxes,
+                    prevActiveIndex: prevIdx,
+                    prevActiveId: prevGp?.id || null,
+                    prevActiveHadInput: activeActivity.active
+                };
+                this._lastActiveInputTime = now;
+                this._candidateAxisFrames = {};
+                break;
             }
         }
 
-        // 2. Fallback if active disconnected
+        // 2. Fallback if active disconnected (prefer physical non-mirror controllers)
         if (this.activeGamepadIndex === null || !this.controllers[this.activeGamepadIndex]) {
             const keys = Object.keys(this.controllers);
             if (keys.length > 0) {
-                this.activeGamepadIndex = parseInt(keys[0]);
+                const preferredKey =
+                    keys.find((k) => !this._isValveVirtualMirror(this.controllers[k], gamepads)) ?? keys[0];
+                this.activeGamepadIndex = parseInt(preferredKey);
                 if (!this._pendingActiveReason) {
                     this._pendingActiveReason = 'disconnect-fallback';
                     this._pendingActiveDetails = {};
