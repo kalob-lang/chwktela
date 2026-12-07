@@ -32,9 +32,9 @@
             "SOUTH": "ı̽"
         },
         "RIGHT": {
-            "NORTH": "–",
+            "NORTH": "-",
             "NORTH_WEST": "ı̌",
-            "NORTH_EAST": "_",
+            "NORTH_EAST": "—",
             "SOUTH_WEST": "ı́",
             "SOUTH_EAST": "ı̈",
             "SOUTH": "ı̃"
