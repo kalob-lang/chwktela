@@ -16,6 +16,6 @@
   },
   "dependencies": {
     "idb-keyval": "^6.2.2",
-    "kalob-spell": "^0.7.2"
+    "kalob-spell": "^0.7.3"
   }
 }
